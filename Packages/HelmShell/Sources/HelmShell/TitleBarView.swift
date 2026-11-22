@@ -7,7 +7,7 @@ struct TitleBarView: View {
     var body: some View {
         ZStack {
             HStack(spacing: 8) {
-                Color.clear.frame(width: 70, height: 1)   // traffic lights
+                Color.clear.frame(width: model.isFullScreen ? 0 : 70, height: 1)   // traffic lights (hidden in full screen)
                 ShellIconButton("sidebar.left", label: "Toggle sidebar", help: "Toggle sidebar  ⌘B", active: !model.layout.sidebarCollapsed) { model.toggleSidebar() }
                 breadcrumb
                 Spacer(minLength: 0)

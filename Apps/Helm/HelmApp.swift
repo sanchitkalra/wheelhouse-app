@@ -34,7 +34,8 @@ struct HelmApp: App {
             RootShell(model: model)
                 .helmTheme()
                 .frame(minWidth: 960, minHeight: 600)
-                .background(WindowChrome())
+                .ignoresSafeArea(.container, edges: .top) // custom title bar sits beside the traffic lights, not below them
+                .background(WindowChrome(model: model))
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
@@ -51,9 +52,21 @@ struct HelmApp: App {
 
 /// Keeps the traffic lights over the custom title bar. Dragging is handled by the title bar view itself.
 struct WindowChrome: NSViewRepresentable {
+    let model: ShellModel
     private final class V: NSView {
-        override func viewDidMoveToWindow() { window?.titlebarAppearsTransparent = true }
+        var model: ShellModel?
+        override func viewDidMoveToWindow() {
+            guard let w = window else { return }
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.styleMask.insert(.fullSizeContentView)
+            sync()
+            for n in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(sync), name: n, object: w)
+            }
+        }
+        @objc func sync() { model?.isFullScreen = window?.styleMask.contains(.fullScreen) ?? false }
     }
-    func makeNSView(context: Context) -> NSView { V() }
+    func makeNSView(context: Context) -> NSView { let v = V(); v.model = model; return v }
     func updateNSView(_ v: NSView, context: Context) {}
 }

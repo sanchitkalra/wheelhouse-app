@@ -71,6 +71,7 @@ public final class ShellModel {
     public var section = "projects"
     public var collapsedRepos: Set<String> = []
     public private(set) var projectReaderOpen = false   // Project tab: reader collapsed by default, opt-in, not persisted
+    public var isFullScreen = false                     // traffic lights are hidden in full screen; not persisted
     public private(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
