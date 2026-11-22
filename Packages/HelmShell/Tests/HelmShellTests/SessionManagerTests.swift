@@ -173,6 +173,6 @@ struct SessionManagerTests {
         model.chooseAgent(.claude, bypass: true)
         #expect(backend.started.last?.launch.command == "claude --dangerously-skip-permissions" && model.manager?.bypass.count == 1)
         model.chooseAgent(.pi, bypass: true)   // pi has no bypass: starts normally, and is not marked bypass
-        #expect(backend.started.last?.launch.command.contains("dangerously") == false && model.manager?.bypass.count == 1)
+        #expect(backend.started.last?.launch.command?.contains("dangerously") == false && model.manager?.bypass.count == 1)
     }
 }
