@@ -1,0 +1,76 @@
+import Testing
+import Foundation
+import HelmCore
+@testable import HelmShell
+
+@MainActor
+struct ShellModelTests {
+    static let now = 1_800_000_000
+    func suite() -> UserDefaults {
+        let name = "helm.test.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name) ?? .standard
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+    func model(_ d: UserDefaults) -> ShellModel { ShellModel(defaults: d, snapshot: .sample(now: Self.now), now: Self.now) }
+
+    @Test func togglesFlipLayout() {
+        let m = model(suite())
+        #expect(!m.layout.sidebarCollapsed && !m.layout.dockOpen && m.layout.readerOpen)
+        m.toggleSidebar(); m.toggleDock(); m.toggleReader()
+        #expect(m.layout.sidebarCollapsed && m.layout.dockOpen && !m.layout.readerOpen)
+    }
+
+    @Test func readerCollapsedOnProjectTabAndFocusOpensIt() {
+        let m = model(suite())
+        m.select(tab: .project)
+        #expect(!m.readerVisible)
+        m.toggleReaderFocus()
+        #expect(m.readerVisible && m.readerFocused)
+        m.select(tab: .session("s2"))
+        #expect(m.readerVisible)   // session tabs use the persisted flag
+        m.select(tab: .project)
+        #expect(!m.readerVisible)  // back to collapsed
+    }
+
+    @Test func persistenceRoundTrip() {
+        let d = suite()
+        let a = model(d)
+        a.toggleSidebar(); a.toggleDock(); a.toggleReaderFocus(); a.layout.sidebarWidth = 300
+        let b = model(d)
+        #expect(b.layout == a.layout)
+        #expect(b.layout.sidebarCollapsed && b.layout.dockOpen && b.layout.readerFocus && b.layout.sidebarWidth == 300)
+    }
+
+    @Test func persistedWidthsAreClamped() throws {
+        let d = suite()
+        d.set(try JSONEncoder().encode(ShellLayout(sidebarWidth: 5000, readerWidth: 1)), forKey: ShellModel.layoutKey)
+        let m = model(d)
+        #expect(m.layout.sidebarWidth == ShellLayout.sidebarRange.upperBound && m.layout.readerWidth == ShellLayout.readerRange.lowerBound)
+    }
+
+    @Test func needsYouJumpCyclesAndSelects() {
+        let m = model(suite())
+        let ids = SidebarSnapshot.sample(now: Self.now).needsYou.map(\.projectId)
+        #expect(m.jumpToNextNeedsYou() == ids[0])
+        #expect(m.selectedProjectID == ids[0])
+        for _ in 1..<ids.count { m.jumpToNextNeedsYou() }
+        #expect(m.jumpToNextNeedsYou() == ids[0])   // wraps
+    }
+
+    @Test func stubsAreNoOpsThatRecord() {
+        let m = model(suite()); let before = m.layout
+        m.openCommandBar(); m.newProject(); m.newSession()
+        #expect(m.layout == before && m.lastCommand == "newSession")
+    }
+
+    @Test func storeSampleDataReachesModel() async throws {
+        let m = ShellModel(defaults: suite())
+        let store = try HelmStore(path: nil)
+        m.attach(store: store)
+        #expect(m.snapshot.groups.isEmpty)
+        m.loadSampleData()
+        for _ in 0..<50 where m.snapshot.groups.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(m.snapshot.liveCount == 8 && m.selectedProjectID != nil)
+    }
+}

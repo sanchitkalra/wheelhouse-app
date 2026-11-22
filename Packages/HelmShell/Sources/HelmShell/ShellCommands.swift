@@ -1,0 +1,24 @@
+import SwiftUI
+
+/// Menu key equivalents: they fire before a focused terminal view sees the key.
+public struct ShellCommands: Commands {
+    let model: ShellModel
+    public init(model: ShellModel) { self.model = model }
+    public var body: some Commands {
+        CommandGroup(replacing: .sidebar) {
+            Button("Toggle Sidebar") { model.toggleSidebar() }.keyboardShortcut("b", modifiers: .command)
+            Button("Toggle Reader") { model.toggleReader() }.keyboardShortcut("b", modifiers: [.command, .option])
+            Button("Reader Focus Mode") { model.toggleReaderFocus() }.keyboardShortcut(.return, modifiers: [.command, .shift])
+            Button("Toggle Terminal Dock") { model.toggleDock() }.keyboardShortcut("j", modifiers: .command)
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("New Project") { model.newProject() }.keyboardShortcut("n", modifiers: .command)
+            Button("New Session") { model.newSession() }.keyboardShortcut("t", modifiers: .command)
+        }
+        CommandMenu("Go") {
+            Button("Command Bar") { model.openCommandBar() }.keyboardShortcut("k", modifiers: .command)
+            Button("Next Needs-You") { model.jumpToNextNeedsYou() }.keyboardShortcut("u", modifiers: .command)
+            Button("Split Center Pane") { model.splitCenter() }.keyboardShortcut("\\", modifiers: .command)
+        }
+    }
+}
