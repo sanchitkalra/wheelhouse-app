@@ -4,9 +4,10 @@ let package = Package(
     name: "HelmUI",
     platforms: [.macOS(.v14)],
     products: [.library(name: "HelmUI", targets: ["HelmUI"])],
-    
+    dependencies: [.package(path: "../HelmCore")],
     targets: [
-        .target(name: "HelmUI"),
+        .target(name: "HelmUI", dependencies: [.product(name: "HelmCore", package: "HelmCore")],
+                resources: [.copy("Resources/Fonts")]),
         .testTarget(name: "HelmUITests", dependencies: ["HelmUI"]),
     ]
 )

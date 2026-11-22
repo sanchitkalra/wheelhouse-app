@@ -7,6 +7,7 @@ packages:
   HelmAgents:   { path: Packages/HelmAgents }
   HelmTerminal: { path: Packages/HelmTerminal }
   HelmUI:       { path: Packages/HelmUI }
+  HelmShell:    { path: Packages/HelmShell }
 targets:
   Helm:
     type: application
@@ -19,6 +20,7 @@ targets:
       - { package: HelmAgents }
       - { package: HelmTerminal }
       - { package: HelmUI }
+      - { package: HelmShell }
   helmd:
     type: tool
     platform: macOS

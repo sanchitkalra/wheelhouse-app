@@ -1,4 +1,4 @@
-PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI
+PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI HelmShell
 XB := xcodebuild -project Helm.xcodeproj -scheme Helm -destination 'platform=macOS' -derivedDataPath .build/xcode
 .PHONY: bootstrap build test snapshots lint ghosttykit test-real soak
 bootstrap:
@@ -10,9 +10,13 @@ build: bootstrap
 	$(XB) build | tail -5
 test:
 	@for p in $(PKGS); do (cd Packages/$$p && swift test 2>&1 | tail -3) || exit 1; done
-snapshots lint test-real soak:
+lint test-real soak:
 	@echo "$@: not implemented yet (see HELM_PLAN.md Appendix D)"
 ghosttykit:
 	cd vendor/ghostty && zig build -Doptimize=ReleaseFast -Demit-xcframework=true -Dxcframework-target=native
 	printf 'module GhosttyKit {\n  header "ghostty.h"\n  export *\n}\n' > vendor/ghostty/macos/GhosttyKit.xcframework/macos-arm64/Headers/module.modulemap
 	@ls -d vendor/ghostty/macos/GhosttyKit.xcframework
+snapshots:
+	cd Packages/HelmUI && HELM_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
+	cd Packages/HelmShell && HELM_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
+	@ls artifacts/snapshots
