@@ -21,7 +21,11 @@ enum ProcessRunner {
         do { try p.run() } catch { return ProcessResult(status: -1, stdout: "", stderr: "\(error)", launchFailed: true) }
 
         let timedOut = LockedFlag()
-        let killer = DispatchWorkItem { timedOut.set(); p.terminate() }
+        let killer = DispatchWorkItem {
+            guard p.isRunning else { return }   // exited just as the timer fired: not a timeout
+            timedOut.set(); p.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
         let errBox = LockedData()
         let group = DispatchGroup()

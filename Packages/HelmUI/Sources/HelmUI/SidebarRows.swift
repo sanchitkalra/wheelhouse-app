@@ -102,7 +102,10 @@ public struct TodoRowView: View {
         .onTapGesture(count: 2, perform: onBeginEdit)
         .focusable().focusEffectDisabled()
         .onKeyPress(.return) { onBeginEdit(); return .handled }
-        .onKeyPress(.delete) { onDelete(); return .handled }
+        .onKeyPress(keys: [.delete]) { p in
+            guard p.modifiers.contains(.command) else { return .ignored }   // ⌘⌫: a bare ⌫ never deletes (todos are never lost by accident)
+            onDelete(); return .handled
+        }
         .contextMenu {
             Button("Edit", action: onBeginEdit)
             if let linkTitle { Button(linkTitle, action: onLink) }
@@ -119,8 +122,8 @@ public struct TodoRowView: View {
             HStack(spacing: 8) {
                 Text(todo.text).font(Fonts.ui).foregroundStyle((done ? t.muted : t.text).color).strikethrough(done).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 4)
-                if let repoName { RepoChip(repoName) }
-                Text(RelativeAge.string(since: todo.createdAt, now: now)).font(Fonts.uiSmall).foregroundStyle(t.muted.color)
+                if let repoName { RepoChip(repoName).lineLimit(1).frame(maxWidth: 64).layoutPriority(2) }   // trailing meta never truncates; the title does
+                Text(RelativeAge.string(since: todo.createdAt, now: now)).font(Fonts.uiSmall).foregroundStyle(t.muted.color).fixedSize().layoutPriority(2)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.spokenLabel(todo, repoName: repoName, now: now))

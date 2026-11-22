@@ -45,7 +45,7 @@ extension ShellModel {
         #if DEBUG
         a.agents = [.claude, .other]
         #endif
-        a.onNewSession = { self.startSession(agent: $0) }
+        a.onNewSession = { _ in self.openAgentPicker() }   // the picker chooses the agent
         a.onResumeLast = { self.resumeLast() }
         a.onResumeProject = { if let id = self.shownProject?.project.id { Task { await self.resumeProject(id: id) } } }
         a.onOpenSession = { self.openSession($0) }

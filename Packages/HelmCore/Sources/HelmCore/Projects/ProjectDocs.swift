@@ -16,8 +16,10 @@ public enum ProjectDocs {
 
         var plan: String?
         if let p = planPath, !p.isEmpty {
+            // an absolute path is the user's explicit choice; a relative one may not climb out of the worktree with ".."
             let abs = p.hasPrefix("/") ? p : root.appendingPathComponent(p).path
-            if fm.fileExists(atPath: abs) { plan = abs }
+            let inside = p.hasPrefix("/") || !p.split(separator: "/").contains("..")
+            if inside, fm.fileExists(atPath: abs) { plan = abs }
         }
         if plan == nil {
             var candidates = ["PLAN.md", "docs/plans/\(slug).md"]

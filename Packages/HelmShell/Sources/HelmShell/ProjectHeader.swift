@@ -83,17 +83,9 @@ struct ProjectHeader: View {
             }
         }
     }
-    @ViewBuilder private var newSession: some View {
-        if actions.agents.count > 1 {
-            Menu {
-                ForEach(actions.agents, id: \.self) { a in
-                    Button(a == .other ? "Fake agent (test)" : "New \(a.displayName) session") { actions.onNewSession(a) }
-                }
-            } label: { HelmButtonLabel("New session", systemImage: "plus", hint: "⌘T", chevron: true) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("New session")
-        } else {
-            Button { actions.onNewSession(actions.agents.first ?? .claude) } label: { HelmButtonLabel("New session", systemImage: "plus", hint: "⌘T") }
-                .buttonStyle(.plain).accessibilityLabel("New session")
-        }
+    /// Always the picker (same as ⌘T): the installed agents and the normal/bypass choice live there.
+    private var newSession: some View {
+        Button { actions.onNewSession(.claude) } label: { HelmButtonLabel("New session", systemImage: "plus", hint: "⌘T") }
+            .buttonStyle(.plain).accessibilityLabel("New session")
     }
 }

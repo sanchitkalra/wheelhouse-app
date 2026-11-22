@@ -114,6 +114,7 @@ public final class SessionManager {
 
     public func resume(sessionId id: String) {
         guard !running.contains(id) else { return }
+        bypass.remove(id)   // a resume starts with normal prompts
         do {
             try store.reopenSession(id: id, at: now())
             guard let s = try store.session(id: id), adapter(s.agent) != nil else { return }
@@ -126,7 +127,7 @@ public final class SessionManager {
     public func close(sessionId id: String) {
         if running.remove(id) != nil { backend.release(id: id) }
         if let s = sessions[id], s.endedAt == nil { try? store.endSession(id: id, state: .idle, at: now()) }
-        sessions[id] = nil; hooksMissing.remove(id)
+        sessions[id] = nil; hooksMissing.remove(id); bypass.remove(id)
     }
 
     /// ⇧⌘T: brings back the project's most recently closed session.
@@ -167,6 +168,7 @@ public final class SessionManager {
     /// `.error` that helmd already stored from SessionEnd(error) is kept too. The tab stays with a "Session ended" placeholder.
     func exited(_ id: String, code: Int32?) {
         guard running.remove(id) != nil else { return }
+        bypass.remove(id)
         do {
             let stored = try store.session(id: id)?.state
             let failed = (code ?? 0) != 0 || stored == .error

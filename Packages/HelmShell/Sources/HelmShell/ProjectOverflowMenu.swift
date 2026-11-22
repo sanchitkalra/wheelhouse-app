@@ -40,7 +40,7 @@ struct DeleteWorktreeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Delete worktree?").font(Fonts.uiMedium).foregroundStyle(t.text.color)
-            Text("Removes \(path) from disk. The branch stays unless you tick the box below. Fails if there are uncommitted changes.")
+            Text("Removes \(path) from disk. Ignored files such as .env and node_modules go with it. The branch stays unless you tick the box below. Fails if there are uncommitted changes.")
                 .font(Fonts.uiSmall).foregroundStyle(t.secondary.color).fixedSize(horizontal: false, vertical: true)
             if let branch { Toggle("Also delete branch \(branch)", isOn: $alsoBranch).font(Fonts.ui).toggleStyle(.checkbox) }
             HStack {

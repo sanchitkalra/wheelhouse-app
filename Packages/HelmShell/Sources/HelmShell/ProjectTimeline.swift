@@ -16,7 +16,7 @@ struct ProjectTimeline: View {
                 let l = ProjectFormat.dayLabel(dayStart: day.dayStart, now: data.now, calendar: data.calendar)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { SectionLabel(l.title); Spacer(); Text(l.date).font(Fonts.uiSmall).foregroundStyle(t.muted.color) }
-                        .padding(.leading, 64).accessibilityElement(children: .combine)
+                        .padding(.leading, 56).accessibilityElement(children: .combine)
                     ForEach(Array(day.clusters.enumerated()), id: \.offset) { _, c in cluster(c) }
                 }
             }

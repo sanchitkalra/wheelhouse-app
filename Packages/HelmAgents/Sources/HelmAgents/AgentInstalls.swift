@@ -31,7 +31,7 @@ public enum AgentInstalls {
     }
     private static func run(_ exe: String, _ args: [String], timeout: TimeInterval) -> String {
         let p = Process(), pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: exe); p.arguments = args; p.standardOutput = pipe; p.standardError = Pipe(); p.standardInput = Pipe()
+        p.executableURL = URL(fileURLWithPath: exe); p.arguments = args; p.standardOutput = pipe; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice   // a chatty rc file must not stall on a full pipe
         guard (try? p.run()) != nil else { return "" }
         let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)

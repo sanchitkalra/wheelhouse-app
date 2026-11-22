@@ -36,13 +36,13 @@ extension ShellModel {
 
     /// ⌘T / `+`: ask which agent. Archived projects and unsafe states are handled by `startSession`.
     public func openAgentPicker() {
-        guard manager != nil, viewedArchivedID == nil else { return }
+        guard manager != nil, viewedArchivedID == nil, newProjectSheet == nil, !hooksSheetOpen else { return }
         agentPickerOpen = true
     }
     /// Picker choice: close the sheet, start the session. Bypass is only honoured for agents that have it.
     public func chooseAgent(_ id: AgentID, bypass: Bool) {
+        if bypass && pickerAgents.first(where: { $0.id == id })?.supportsBypass != true { return }   // never silently downgrade a bypass request
         agentPickerOpen = false
-        let ok = bypass && pickerAgents.first { $0.id == id }?.supportsBypass == true
-        startSession(agent: id, mode: ok ? .bypassPermissions : .normal)
+        startSession(agent: id, mode: bypass ? .bypassPermissions : .normal)
     }
 }

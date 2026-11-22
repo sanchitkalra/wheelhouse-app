@@ -81,13 +81,13 @@ extension ShellModel {
     // MARK: archive / resume
     public func archiveShownProject(confirmed: Bool) {
         guard viewedArchivedID == nil, let shown = shownProject, let store, let svc = projectService else { return }
-        let id = shown.project.id
+        let id = confirmed ? (archiveConfirm?.projectID ?? shown.project.id) : shown.project.id   // the project that was confirmed, not whatever is shown now
         let open = (try? store.openSessions(projectId: id)) ?? []
         if !open.isEmpty && !confirmed { archiveConfirm = ArchiveConfirm(projectID: id, name: shown.project.name, openCount: open.count); return }
         archiveConfirm = nil
-        for s in open { manager?.close(sessionId: s.id) }
         let next = neighbor(of: id)
-        do { try svc.archive(projectId: id) } catch { projectError = Self.message(error); return }
+        do { try svc.archive(projectId: id) } catch { projectError = Self.message(error); return }   // sessions stay open if archiving fails
+        for s in open { manager?.close(sessionId: s.id) }
         refresh()
         if let next { select(projectID: next) } else { selectedProjectID = nil }
     }
@@ -115,7 +115,10 @@ extension ShellModel {
     public func recreateWorktree() async {
         guard let svc = projectService, let id = shownProject?.project.id else { return }
         projectError = nil
-        do { inspection = try await svc.recreateWorktree(projectId: id) } catch { projectError = Self.message(error) }
+        do {
+            let insp = try await svc.recreateWorktree(projectId: id)
+            if shownProject?.project.id == id { inspection = insp }   // selection may have moved during the await
+        } catch { if shownProject?.project.id == id { projectError = Self.message(error) } }
     }
     public func locateRepo() async {
         guard let svc = projectService, let picker = folderPicker, let shown = shownProject else { return }
@@ -127,8 +130,8 @@ extension ShellModel {
     public func deleteWorktree(deleteBranch: Bool) async {
         guard let svc = projectService, let id = shownProject?.project.id else { return }
         projectError = nil
-        do { try await svc.removeWorktree(projectId: id, deleteBranch: deleteBranch); loadInspection() }
-        catch { projectError = Self.message(error) }
+        do { try await svc.removeWorktree(projectId: id, deleteBranch: deleteBranch); if shownProject?.project.id == id { loadInspection() } }
+        catch { if shownProject?.project.id == id { projectError = Self.message(error) } }
     }
     public func renameShown(_ name: String) {
         guard let id = shownProject?.project.id else { return }

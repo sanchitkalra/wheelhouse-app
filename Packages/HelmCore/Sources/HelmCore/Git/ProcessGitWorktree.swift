@@ -82,6 +82,9 @@ public final class ProcessGitWorktree: GitWorktree {
         do { info = try await inspectRepo(at: r.repoPath) } catch let e as GitWorktreeError { return [e] }
         guard let def = info.defaultBranch else { return [.emptyRepo] }
         var out: [GitWorktreeError] = []
+        // The path is free text from the UI: it must be absolute and free of ".." so git and FileManager agree on it, and can never be read as an option.
+        let comps = r.worktreePath.split(separator: "/", omittingEmptySubsequences: true)
+        if !r.worktreePath.hasPrefix("/") || comps.contains("..") { return [.pathNotWritable(r.worktreePath)] }
         let validName = try await git(info.path, ["check-ref-format", "--branch", r.branch]).ok && !r.branch.hasPrefix("-")
         if !validName { out.append(.invalidBranchName(r.branch)) }
         let base = r.baseBranch ?? def
@@ -106,7 +109,7 @@ public final class ProcessGitWorktree: GitWorktree {
         if let first = await preflight(r).first { throw first }
         let info = try await inspectRepo(at: r.repoPath)
         let base = r.baseBranch ?? info.defaultBranch ?? ""
-        try await must(info.path, ["worktree", "add", "-b", r.branch, r.worktreePath, base])
+        try await must(info.path, ["worktree", "add", "-b", r.branch, "--", r.worktreePath, base])
         return WorktreeInfo(branch: r.branch, path: r.worktreePath, baseBranch: base)
     }
 
@@ -142,7 +145,7 @@ public final class ProcessGitWorktree: GitWorktree {
             throw GitWorktreeError.branchCheckedOut(branch: branch, path: at.path)
         }
         if FileManager.default.fileExists(atPath: worktreePath) { throw GitWorktreeError.pathExists(worktreePath) }
-        try await must(info.path, ["worktree", "add", worktreePath, branch])
+        try await must(info.path, ["worktree", "add", "--", worktreePath, branch])
     }
 
     /// Explicit, confirmed, archived-only UI action. Never forced; branch via `-d`.
@@ -151,7 +154,7 @@ public final class ProcessGitWorktree: GitWorktree {
         guard isDir(worktreePath) else { throw GitWorktreeError.worktreeMissing(path: worktreePath) }
         let branch = try await git(worktreePath, ["symbolic-ref", "--short", "-q", "HEAD"]).text
         if try await !git(worktreePath, ["status", "--porcelain"]).text.isEmpty { throw GitWorktreeError.dirtyTree(path: worktreePath) }
-        try await must(info.path, ["worktree", "remove", worktreePath])
+        try await must(info.path, ["worktree", "remove", "--", worktreePath])
         if deleteBranch, !branch.isEmpty { try await must(info.path, ["branch", "-d", branch]) }
     }
 }

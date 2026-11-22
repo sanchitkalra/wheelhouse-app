@@ -78,6 +78,7 @@ struct AgentPickerSheet: View {
         .padding(.horizontal, 8).frame(height: 44)
         .background(RoundedRectangle(cornerRadius: Metrics.radiusButton).fill(on ? t.selected.color : .clear))
         .contentShape(Rectangle()).onTapGesture { sel = i }
+        .accessibilityElement(children: .contain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func hint(_ k: String, _ label: String) -> some View {
