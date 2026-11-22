@@ -10,5 +10,8 @@ build: bootstrap
 	$(XB) build | tail -5
 test:
 	@for p in $(PKGS); do (cd Packages/$$p && swift test 2>&1 | tail -3) || exit 1; done
-ghosttykit snapshots lint test-real soak:
+snapshots lint test-real soak:
 	@echo "$@: not implemented yet (see HELM_PLAN.md Appendix D)"
+ghosttykit:
+	cd vendor/ghostty && zig build -Doptimize=ReleaseFast -Demit-xcframework=true -Dxcframework-target=native
+	@ls -d vendor/ghostty/macos/GhosttyKit.xcframework
