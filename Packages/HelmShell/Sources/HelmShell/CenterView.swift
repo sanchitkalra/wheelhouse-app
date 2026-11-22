@@ -65,6 +65,7 @@ struct CenterView: View {
             dock.close(id); actions.onCloseShell(id)
             if dock.selected == nil { model.focusSelectedTerminal() } else { focusDockShell() }
         case .new: dock.add(); focusDockShell()
+        case .reopen: dock.reopen(); focusDockShell()
         case .select(let n): if dock.tabs.indices.contains(n - 1) { dock.selected = dock.tabs[n - 1].id; focusDockShell() }
         }
     }

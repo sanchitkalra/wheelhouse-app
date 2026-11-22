@@ -7,6 +7,7 @@ struct DockTab: Identifiable, Equatable { var id: String, title: String }
 struct DockState: Equatable {
     private(set) var tabs: [DockTab] = []
     var selected: String?
+    private(set) var closedTitles: [String] = []   // ⇧⌘T brings these back (a fresh shell with the same name)
     private var counter = 0   // ids never repeat after closes
     init(tabs: [DockTab] = []) { self.tabs = tabs; selected = tabs.first?.id }
     @discardableResult mutating func add(title: String = "zsh") -> DockTab {
@@ -15,8 +16,10 @@ struct DockState: Equatable {
         tabs.append(t); selected = t.id
         return t
     }
+    @discardableResult mutating func reopen() -> DockTab { add(title: closedTitles.popLast() ?? "zsh") }
     mutating func close(_ id: String) {
         guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
+        closedTitles.append(tabs[i].title)
         tabs.remove(at: i)
         if selected == id { selected = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].id }
     }

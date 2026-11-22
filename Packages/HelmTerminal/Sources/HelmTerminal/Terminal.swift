@@ -147,7 +147,10 @@ public final class TerminalSurfaceView: NSView {
     public override var acceptsFirstResponder: Bool { true }
     public override func becomeFirstResponder() -> Bool { surface.map { ghostty_surface_set_focus($0, true) }; return true }
     public override func resignFirstResponder() -> Bool { surface.map { ghostty_surface_set_focus($0, false) }; return true }
-    public override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); syncSize() }
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow(); syncSize()
+        surface.map { ghostty_surface_set_focus($0, window?.firstResponder === self) }   // a fresh surface must not claim focus (two blinking carets)
+    }
     public override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); syncSize() }
     public override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); syncSize() }
     private func syncSize() {

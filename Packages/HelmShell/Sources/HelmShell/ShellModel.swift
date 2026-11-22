@@ -78,8 +78,9 @@ public final class ShellModel {
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
     public var hooksSheetOpen = false
     /// ⌘T / ⌘1–9 / ⌘W while a dock shell has focus: CenterView (owner of the shell tabs) performs it on the dock.
-    public struct DockCommand: Equatable { public enum Kind: Equatable { case new, close, select(Int) }; var seq: Int; var kind: Kind }
+    public struct DockCommand: Equatable { public enum Kind: Equatable { case new, close, reopen, select(Int) }; var seq: Int; var kind: Kind }
     public var dockCommand = DockCommand(seq: 0, kind: .new)
+    public var lastClosedWasShell = false   // ⇧⌘T reopens whichever kind of tab was closed last
     public var dockFocusTick = 0   // ⌘`: CenterView focuses the selected dock shell (creating one if needed)
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
@@ -107,7 +108,8 @@ public final class ShellModel {
     public var readerVisible: Bool { selectedTab == .project ? projectReaderOpen : layout.readerOpen }
     public var readerFocused: Bool { readerVisible && layout.readerFocus }
     public func toggleSidebar() { layout.sidebarCollapsed.toggle() }
-    public func toggleDock() { layout.dockOpen.toggle() }
+    /// ⌘J: opening moves focus into the dock, closing hands it back to the agent.
+    public func toggleDock() { layout.dockOpen.toggle(); if layout.dockOpen { dockFocusTick += 1 } else { focusSelectedTerminal() } }
     public func toggleReader() {
         if selectedTab == .project { projectReaderOpen.toggle() } else { layout.readerOpen.toggle() }
         if !readerVisible { layout.readerFocus = false }
