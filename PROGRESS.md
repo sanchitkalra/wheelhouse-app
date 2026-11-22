@@ -24,7 +24,13 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Known gaps: no exit codes from Ghostty on macOS, no IME, status bar has no model/tokens/cost, dock tabs are shared across projects (fix in M4), no AppKit-level test of `performKeyEquivalent` with a real terminal (needs an XCUITest target, M5), light-mode terminal untested by eye.
 - Hooks: users install globally (~/.claude/settings.json) via the sheet; Helm never writes ~/.claude. Dev runs use HELM_CLAUDE_EXTRA_ARGS="--settings <file>".
 
-## M4 Projects & git — in progress
+## M4 Projects & git — built, awaiting user review (🛑 gate)
+- HelmCore: `GitWorktree` (ProcessGitWorktree via /usr/bin/git, arg arrays, no --force, paths absolute + `--`), `ProjectService`, doc-link detection, optional `gh` PRs, store CRUD for projects/todos, snapshot changes (archived-only repos grouped, open todo counts). Schema unchanged.
+- UI: project view (live/archived/health banners), new-project sheet (⌘N), archive/resume, Todos tab CRUD, per-project dock tabs, beacon in empty states.
+- New-session picker (⌘T / `+` / project header): detects installed agents (Claude Code, Codex, Pi); ⌥↩ or the red button starts in bypass-permissions mode (Claude `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`; Pi has none). Never default, never remembered; tab shows a shield. Codex/Pi are launch-only (no hooks → state stays idle).
+- Tests: HelmCore 172, HelmShell 119 (contract tests by test-engineer, temp repos only), snapshots project-live/archived/banner/todos/new-project-sheet. Reviewer pass fixed (worktree path injection, bypass marker lifecycle, archive ordering, stale async guards). Polish: docs/decisions/m4-polish.md.
+- Defaults taken for the contract's open questions (user not asked yet): worktree = sibling folder of the repo; archive keeps the worktree; delete-worktree only as a confirmed archived-only action; archive with running sessions asks first; PR list scoped to the project's head branch; summaries not generated.
+- Not verified by eye: sheets/popovers/hover/focus; `gh` stderr→reason mapping is a guess; real-repo create/archive/resume needs the manual checklist in docs/milestones/M4.md.
 
 ## Open questions
 - None (§13 defaults confirmed by user: "do everything yourself").
