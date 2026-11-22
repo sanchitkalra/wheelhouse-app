@@ -13,10 +13,16 @@ public struct LaunchSpec: Sendable, Equatable {
     }
 }
 
+/// How a new session starts. `bypassPermissions` skips the agent's own permission prompts (the agent's "dangerous" flag).
+public enum LaunchMode: String, Sendable, Equatable { case normal, bypassPermissions }
+
 public protocol AgentAdapter: Sendable {
     var id: AgentID { get }
     var displayName: String { get }
     func launchCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec
+    /// Whether this agent has a bypass-permissions start (e.g. Claude `--dangerously-skip-permissions`).
+    var supportsBypass: Bool { get }
+    func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec
     func resumeCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec?
     /// JSON text for the user to paste; Helm never installs it.
     func hookSnippet(helmHookPath: String) -> String
@@ -31,6 +37,8 @@ public extension AgentAdapter {
     /// Defaults (these are protocol requirements, so conformers' own versions win through `any AgentAdapter`).
     func canResume(_ s: Session) -> Bool { true }
     func sessionTitle(for s: Session) -> String? { nil }
+    var supportsBypass: Bool { false }
+    func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec { launchCommand(for: s, helmEnv: helmEnv) }
 }
 
 public enum AgentRegistry {
@@ -38,7 +46,8 @@ public enum AgentRegistry {
         switch id {
         case .claude: ClaudeCodeAdapter()
         case .other: FakeAgentAdapter()
-        case .codex, .pi: nil
+        case .codex: LaunchOnlyAdapter.codex
+        case .pi: LaunchOnlyAdapter.pi
         }
     }
 }

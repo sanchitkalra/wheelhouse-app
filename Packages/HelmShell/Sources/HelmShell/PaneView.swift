@@ -27,6 +27,7 @@ struct CenterActions {
     var onCloseShell: (String) -> Void = { _ in }
     var focusShell: @MainActor (String) -> Void = { _ in }
     var onDockEmpty: @MainActor () -> Void = {}   // last shell closed: focus returns to the agent
+    var projectView: @MainActor () -> AnyView = { AnyView(PanePlaceholder(text: "Project", onResume: nil)) }
 }
 
 /// 26px label above a pane: agent chip, title, branch / `subagent`, state, shortcut hint.
@@ -90,7 +91,7 @@ struct PaneView: View {
     @ViewBuilder private var content: some View {
         switch tab {
         case .project:
-            PanePlaceholder(text: "Project view (M4)", onResume: nil)
+            actions.projectView()
         case .session(let id):
             switch session?.run {
             case .running:

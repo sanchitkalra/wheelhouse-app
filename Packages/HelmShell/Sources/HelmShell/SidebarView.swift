@@ -11,7 +11,7 @@ struct SidebarView: View {
         VStack(spacing: 8) {
             NeedsYouStrip(s.needsYou, now: model.now) { model.select(projectID: $0.projectId) }
             SegmentedTabs([.init(id: "projects", title: "Projects", count: s.liveCount, systemImage: "square.stack.3d.up"),
-                           .init(id: "todos", title: "Todos", count: s.todos.count, systemImage: "checkmark.square"),
+                           .init(id: "todos", title: "Todos", count: s.openTodoCount, systemImage: "checkmark.square"),
                            .init(id: "watchers", title: "Watchers", count: s.watcherCount, systemImage: "eye")],
                           selection: $model.section)
             if scrolls { ScrollView { list.frame(maxWidth: .infinity).padding(.horizontal, -1) }.scrollIndicators(.never) }
@@ -33,7 +33,7 @@ struct SidebarView: View {
     }
     @ViewBuilder private var projects: some View {
         if model.snapshot.groups.isEmpty {
-            EmptyState(title: "No projects yet", message: "Debug › Load sample data to seed the sidebar.", systemImage: "square.stack.3d.up").padding(.top, 24)
+            EmptyState(title: "No projects yet", message: "Create one with New project ⌘N.", systemImage: "square.stack.3d.up").padding(.top, 24)
         }
         VStack(spacing: 0) {
             ForEach(model.snapshot.groups) { g in
@@ -42,17 +42,12 @@ struct SidebarView: View {
                     ForEach(g.live) { r in
                         ProjectRowView(r, isSelected: r.id == model.selectedProjectID, now: model.now) { model.select(projectID: r.id) }
                     }
-                    ArchiveRow(count: g.archivedCount)
+                    ArchiveRowWithPopover(model: model, repoId: g.id, count: g.archivedCount)
                 }
             }
         }
     }
-    private var todos: some View {
-        VStack(spacing: 0) {
-            ActionRow("Add todo", systemImage: "plus") {}.frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(model.snapshot.todos) { TodoRowView($0, repoName: model.snapshot.todoRepoNames[$0.repoId ?? ""], now: model.now) }
-        }
-    }
+    private var todos: some View { TodoListView(model: model) }
     private func expanded(_ id: String) -> Binding<Bool> {
         Binding(get: { !model.collapsedRepos.contains(id) },
                 set: { if $0 { model.collapsedRepos.remove(id) } else { model.collapsedRepos.insert(id) } })

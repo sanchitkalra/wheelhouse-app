@@ -16,7 +16,7 @@ private struct Check: Shape { func path(in r: CGRect) -> Path { var p = Path(); 
 private struct Cross: Shape { func path(in r: CGRect) -> Path { var p = Path(); p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); return p } }
 
 private struct FreezeMotionKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues { var helmFreezeMotion: Bool { get { self[FreezeMotionKey.self] } set { self[FreezeMotionKey.self] = newValue } } }
+extension EnvironmentValues { public var helmFreezeMotion: Bool { get { self[FreezeMotionKey.self] } set { self[FreezeMotionKey.self] = newValue } } }
 
 /// Slow opacity pulse (1.8s cycle) for `.working`; static under Reduce Motion.
 private struct Pulse: ViewModifier {

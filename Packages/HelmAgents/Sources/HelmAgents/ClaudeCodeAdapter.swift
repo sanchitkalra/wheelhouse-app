@@ -13,8 +13,11 @@ public struct ClaudeCodeAdapter: AgentAdapter {
     private var extraArgs: [String] {
         (environment["HELM_CLAUDE_EXTRA_ARGS"] ?? "").split(separator: " ").map(String.init)
     }
-    public func launchCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec {
-        LaunchSpec(argv: ["claude"] + extraArgs, env: helmEnv, cwd: s.cwd)
+    public func launchCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec { launchCommand(for: s, helmEnv: helmEnv, mode: .normal) }
+    public var supportsBypass: Bool { true }
+    /// Bypass = `--dangerously-skip-permissions`. Not remembered on resume: a resumed session starts with normal prompts.
+    public func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec {
+        LaunchSpec(argv: ["claude"] + (mode == .bypassPermissions ? ["--dangerously-skip-permissions"] : []) + extraArgs, env: helmEnv, cwd: s.cwd)
     }
     public func resumeCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec? {
         guard let a = s.agentSessionId, !a.isEmpty else { return nil }

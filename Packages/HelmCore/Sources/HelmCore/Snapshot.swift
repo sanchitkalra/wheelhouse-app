@@ -32,6 +32,7 @@ public struct SidebarSnapshot: Sendable, Equatable {
     public init(groups: [RepoGroup], needsYou: [NeedsYouItem], todos: [Todo], todoRepoNames: [String: String] = [:], watcherCount: Int = 0) {
         self.groups = groups; self.needsYou = needsYou; self.todos = todos; self.todoRepoNames = todoRepoNames; self.watcherCount = watcherCount
     }
+    public var openTodoCount: Int { todos.filter { $0.doneAt == nil }.count }
     public var liveCount: Int { groups.reduce(0) { $0 + $1.live.count } }
 }
 

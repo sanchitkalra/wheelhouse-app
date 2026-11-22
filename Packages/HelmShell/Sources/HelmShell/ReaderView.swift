@@ -19,6 +19,10 @@ struct ReaderView: View {
             .frame(height: Metrics.tabs)
             .overlay(alignment: .bottom) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
             if fixtureContent { PlanFixture() }
+            else if let path = model.readerDocPath {   // M6 renders it; M4 only records the path
+                Text(path).font(Fonts.mono(11)).foregroundStyle(t.secondary.color).textSelection(.enabled).padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).accessibilityLabel("Document \(path)")
+            }
             else { EmptyState(title: "No file open", message: "Files the agent edits or references open here.", systemImage: "doc.text").frame(maxHeight: .infinity) }
         }
         .background(t.reader.color)

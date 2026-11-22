@@ -1,0 +1,26 @@
+import Foundation
+import HelmCore
+
+/// An agent Helm can start in a project and show a terminal for, but that has no hook integration yet: its state stays "idle"
+/// (no live working/waiting), it cannot be resumed by id, and nothing is parsed. Real adapters replace these per agent.
+public struct LaunchOnlyAdapter: AgentAdapter {
+    public let id: AgentID
+    public let displayName: String
+    let executable: String
+    let bypassArgs: [String]
+    public var supportsBypass: Bool { !bypassArgs.isEmpty }
+
+    /// Codex: `--dangerously-bypass-approvals-and-sandbox` skips approvals AND the sandbox.
+    public static let codex = LaunchOnlyAdapter(id: .codex, displayName: "Codex", executable: "codex",
+                                                bypassArgs: ["--dangerously-bypass-approvals-and-sandbox"])
+    /// Pi runs its tools directly (no permission prompts), so there is no bypass mode.
+    public static let pi = LaunchOnlyAdapter(id: .pi, displayName: "Pi", executable: "pi", bypassArgs: [])
+
+    public func launchCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec { launchCommand(for: s, helmEnv: helmEnv, mode: .normal) }
+    public func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec {
+        LaunchSpec(argv: [executable] + (mode == .bypassPermissions ? bypassArgs : []), env: helmEnv, cwd: s.cwd)
+    }
+    public func resumeCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec? { nil }   // no session id without hooks: fresh start
+    public func hookSnippet(helmHookPath: String) -> String { "" }
+    public func parse(event: Data) throws -> AgentEvent? { nil }
+}

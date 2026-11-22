@@ -110,9 +110,12 @@ private func withEnv<T>(_ k: String, _ v: String?, _ body: () throws -> T) rethr
         #expect(a.displayName == "Claude Code")
     }
 
-    @Test func registryUnsupportedAgentsAreNil() {
-        #expect(AgentRegistry.adapter(for: .codex) == nil)
-        #expect(AgentRegistry.adapter(for: .pi) == nil)
+    @Test func codexAndPiAreLaunchOnlyAdapters() throws {   // started and shown, but no hooks yet: nothing parsed, no resume
+        for id in [AgentID.codex, .pi] {
+            let a = try #require(AgentRegistry.adapter(for: id))
+            #expect(a.id == id && a.hookSnippet(helmHookPath: "/x").isEmpty)
+            #expect(try a.parse(event: Data("{}".utf8)) == nil)
+        }
     }
 
     @Test func registryOtherLaunchesFakeAgentFromEnv() throws {

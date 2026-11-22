@@ -48,7 +48,7 @@ private let sess = Session(id: "s1", projectId: "p", title: "t", cwd: "/w", star
 
 @Test func registryAndQuoting() {
     #expect(AgentRegistry.adapter(for: .claude)?.id == .claude)
-    #expect(AgentRegistry.adapter(for: .codex) == nil)
+    #expect(AgentRegistry.adapter(for: .codex)?.id == .codex)   // launch-only adapter (no hooks yet)
     let f = FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/t/fake-agent", "HELM_FAKE_SCRIPT": "/s/it's.jsonl"])
     #expect(f.launchCommand(for: sess, helmEnv: [:]).commandLine == "/t/fake-agent '/s/it'\\''s.jsonl'")
 }
@@ -67,4 +67,29 @@ private let sess = Session(id: "s1", projectId: "p", title: "t", cwd: "/w", star
 
     """.write(to: dir.appendingPathComponent("abc.jsonl"), atomically: true, encoding: .utf8)
     #expect(a.canResume(s) && a.sessionTitle(for: s) == "my-name")
+}
+
+@Test func bypassLaunchModesPerAgent() {
+    let s = Session(id: "h", projectId: "p", title: "t", cwd: "/w", startedAt: 0)
+    let claude: any AgentAdapter = ClaudeCodeAdapter(environment: [:])
+    #expect(claude.supportsBypass)
+    #expect(claude.launchCommand(for: s, helmEnv: [:], mode: .normal).argv == ["claude"])
+    #expect(claude.launchCommand(for: s, helmEnv: [:], mode: .bypassPermissions).argv == ["claude", "--dangerously-skip-permissions"])
+    let codex = AgentRegistry.adapter(for: .codex)!
+    #expect(codex.supportsBypass)
+    #expect(codex.launchCommand(for: s, helmEnv: [:], mode: .bypassPermissions).argv == ["codex", "--dangerously-bypass-approvals-and-sandbox"])
+    let pi = AgentRegistry.adapter(for: .pi)!
+    #expect(!pi.supportsBypass)
+    #expect(pi.launchCommand(for: s, helmEnv: [:], mode: .bypassPermissions).argv == ["pi"])   // no bypass flag exists: never invented
+}
+
+@Test func detectFindsInstalledAgentsInGivenDirs() throws {
+    let d = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    for n in ["claude", "pi"] {
+        let f = d.appendingPathComponent(n); try "#!/bin/sh\n".write(to: f, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
+    }
+    let found = AgentInstalls.detectSync(extraDirs: [d.path], shell: nil)
+    #expect(found[.claude] == d.path + "/claude" && found[.pi] == d.path + "/pi" && found[.codex] == nil)
 }

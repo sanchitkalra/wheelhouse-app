@@ -5,6 +5,7 @@ import HelmUI
 public struct RootShell: View {
     @Environment(\.helmTheme) private var t
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var model: ShellModel
     let fixtureContent: Bool   // static transcript/PLAN.md sample text (snapshots/previews only)
     public init(model: ShellModel, fixtureContent: Bool = false) { self.model = model; self.fixtureContent = fixtureContent }
@@ -13,6 +14,10 @@ public struct RootShell: View {
         content
             .onAppear { if !fixtureContent { model.applyTerminalTheme(t) } }
             .onChange(of: t) { _, new in if !fixtureContent { model.applyTerminalTheme(new) } }
+    }
+
+    private var archiveAlert: Binding<Bool> {
+        Binding(get: { model.archiveConfirm != nil }, set: { if !$0 { model.archiveConfirm = nil } })
     }
 
     private var content: some View {
@@ -42,15 +47,25 @@ public struct RootShell: View {
         }
         .background(t.chrome.color)
         .sheet(isPresented: $model.hooksSheetOpen) { HooksSheet(manager: model.manager) { model.hooksSheetOpen = false } }
+        .sheet(item: $model.newProjectSheet) { m in
+            NewProjectSheet(model: m, onCancel: { model.newProjectSheet = nil }, onCreated: { model.finishNewProject($0) })
+        }
+        .alert(model.archiveConfirm.map { "Archive \($0.name)?" } ?? "Archive project?", isPresented: archiveAlert, presenting: model.archiveConfirm) { _ in
+            Button("Archive") { model.archiveShownProject(confirmed: true) }
+            Button("Cancel", role: .cancel) { model.archiveConfirm = nil }
+        } message: { c in
+            Text("\(c.openCount) open session\(c.openCount == 1 ? "" : "s") will be closed. The worktree stays on disk.")
+        }
+        .onChange(of: scenePhase) { _, p in if p == .active && !fixtureContent { model.loadInspection() } }
     }
 }
 
 extension ShellModel {
     /// Fixture (snapshots) shows the canvas sample; live shows only what the selected project really has.
     func statusInfo(fixture: Bool) -> StatusBarInfo {
-        let p = selectedProject
+        let p = shownProject
         guard fixture else {   // repo · branch · agent · session·state (model/tokens/cost: no source yet)
-            var info = StatusBarInfo(repo: p?.repo.name, branch: p?.row.project.branch)
+            var info = StatusBarInfo(repo: p?.repo.name, branch: p?.project.branch)
             if case .session(let id) = center.selected, let s = manager?.sessions[id] {
                 info.agent = s.agent; info.sessionTitle = s.title; info.state = s.state; info.stateText = s.state.rawValue
             }

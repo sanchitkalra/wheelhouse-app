@@ -66,13 +66,13 @@ public final class ShellModel {
     public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() } } }
     public var snapshot: SidebarSnapshot
     public var now: Int
-    public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { syncTabs(selectFirst: true) } } }
+    public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { syncTabs(selectFirst: true); reloadProjectData() } } }
     public var selectedTab: CenterTab
     public var section = "projects"
     public var collapsedRepos: Set<String> = []
     public private(set) var projectReaderOpen = false   // Project tab: reader collapsed by default, opt-in, not persisted
     public var isFullScreen = false                     // traffic lights are hidden in full screen; not persisted
-    public private(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
+    public internal(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
@@ -86,6 +86,21 @@ public final class ShellModel {
     @ObservationIgnored private var needsCursor = -1
     @ObservationIgnored private var observation: AnyObject?
     @ObservationIgnored var store: HelmStore?
+    // M4 projects (ShellModel+Projects.swift)
+    public var projectService: ProjectService?          // nil in snapshots
+    public var folderPicker: (any FolderPicking)?
+    public var newProjectSheet: NewProjectModel?       // non-nil = the sheet is presented (renamed: `newProject()` is the command)
+    public var viewedArchivedID: String? { didSet { if oldValue != viewedArchivedID { reloadProjectData() } } }
+    public var overview: ProjectOverview?
+    public var inspection: ProjectInspection?
+    public var pullRequests: PullRequestResult?         // nil = loading
+    public var archiveConfirm: ArchiveConfirm?
+    public var projectError: String?                    // typed failure shown inside the health banner
+    public var defaultBranchName: String?               // for "Recreate from <default>"
+    public var readerDocPath: String?
+    @ObservationIgnored var git: (any GitWorktree)?
+    @ObservationIgnored var pullRequestSource: (any PullRequestSource)?
+    @ObservationIgnored var inspectionTask: Task<Void, Never>?
 
     public init(defaults: UserDefaults = .standard, sessions: [StaticSession] = [], snapshot: SidebarSnapshot = SidebarSnapshot(groups: [], needsYou: [], todos: []),
                 now: Int = Int(Date().timeIntervalSince1970)) {
@@ -116,11 +131,12 @@ public final class ShellModel {
     public func toggleReaderFocus() {
         if !readerVisible { setReader(open: true); layout.readerFocus = true } else { layout.readerFocus.toggle() }
     }
-    private func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
+    func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
     public func select(tab: CenterTab) { center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false }; focusSelectedTerminal() }
 
     // MARK: selection / data
     public func select(projectID: String) {
+        viewedArchivedID = nil
         selectedProjectID = projectID
         if let g = snapshot.groups.first(where: { $0.live.contains { $0.id == projectID } }) { collapsedRepos.remove(g.id) }
     }
@@ -140,11 +156,11 @@ public final class ShellModel {
     }
     public func apply(_ s: SidebarSnapshot, now: Int = Int(Date().timeIntervalSince1970)) {
         snapshot = s; self.now = now
+        defer { rebuildOverview() }
         if selectedProject == nil { selectedProjectID = s.groups.first?.live.first?.id }
     }
 
     // MARK: stubs (real behaviour: M5 / later)
-    public func newProject() { lastCommand = "newProject" }
     /// ⌘T: a new shell when the dock has focus, else a new agent session.
     public func newSession() { lastCommand = "newSession"; if dockHasFocus { sendDock(.new) } else { startSession(agent: .claude) } }
     public func openCommandBar() { lastCommand = "commandBar" }
@@ -167,6 +183,7 @@ public final class ShellModel {
         observation = store.observeSidebar(now: { Int(Date().timeIntervalSince1970) }) { [weak self] s in
             Task { @MainActor in self?.apply(s) }
         }
+        reloadProjectData()
     }
     #if DEBUG
     public func loadSampleData() {

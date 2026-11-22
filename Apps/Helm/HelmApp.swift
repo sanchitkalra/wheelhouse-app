@@ -21,7 +21,7 @@ struct HelmApp: App {
         }
         let m = ShellModel()
         let db = Self.dbPath(), socket = Self.socketPath()
-        do { m.attach(store: try HelmStore(path: db)) }   // attach once, here
+        do { m.attach(store: try HelmStore(path: db), git: ProcessGitWorktree(), pullRequests: GhPullRequestSource(), folderPicker: OpenPanelFolderPicker()) }   // attach once, here
         catch { log.error("could not open store: \(error.localizedDescription, privacy: .public)") }   // app keeps running, empty
         setenv("HELM_FAKE_AGENT", Helpers.path("fake-agent"), 0)   // FakeAgentAdapter reads it; an explicit env value wins
         setenv("HELM_HOOK", Helpers.path("helm-hook"), 0)   // fake-agent runs under `login -l` (argv[0] gets a "-"), so it cannot find helm-hook next to itself
@@ -78,22 +78,13 @@ struct HelmApp: App {
             #if DEBUG
             CommandMenu("Debug") {
                 Button("Load sample data") { model.loadSampleData() }
-                Button("Add project from folder…") { Self.pickFolder { model.addProject(fromFolder: $0) } }
+                Button("Add project from folder…") {
+                    Task { if let u = await OpenPanelFolderPicker().pickFolder(message: "Add project (no worktree)") { model.addProject(fromFolder: u) } }
+                }
             }
             #endif
         }
     }
-}
-
-extension HelmApp {
-    #if DEBUG
-    static func pickFolder(_ done: (URL) -> Void) {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false
-        p.prompt = "Add project"
-        if p.runModal() == .OK, let u = p.url { done(u) }
-    }
-    #endif
 }
 
 /// Keeps the traffic lights over the custom title bar. Dragging is handled by the title bar view itself.

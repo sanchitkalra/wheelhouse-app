@@ -9,12 +9,18 @@ struct CenterView: View {
     let fixtureContent: Bool
     var sessions: [PaneSession]?
     var actions = CenterActions()
-    @State private var dock: DockState
+    /// Shell tabs per project: shell surfaces are keyed `dock:<projectId>:<shellId>`, so each project keeps its own list.
+    @State private var docks: [String: DockState] = [:]
 
     init(model: ShellModel, fixtureContent: Bool, sessions: [PaneSession]? = nil, actions: CenterActions = CenterActions()) {
         self.model = model; self.fixtureContent = fixtureContent; self.sessions = sessions; self.actions = actions
-        _dock = State(initialValue: fixtureContent ? DockState(tabs: [DockTab(id: "zsh", title: "zsh"), DockTab(id: "gradle", title: "gradle")]) : DockState())
     }
+    private var dockKey: String { model.selectedProjectID ?? "" }
+    private var dock: DockState {
+        get { docks[dockKey] ?? (fixtureContent ? DockState(tabs: [DockTab(id: "zsh", title: "zsh"), DockTab(id: "gradle", title: "gradle")]) : DockState()) }
+        nonmutating set { docks[dockKey] = newValue }
+    }
+    private var dockBinding: Binding<DockState> { Binding(get: { dock }, set: { dock = $0 }) }
 
     private var all: [PaneSession] {
         var list = sessions ?? model.sessions.map(\.pane)
@@ -33,7 +39,7 @@ struct CenterView: View {
                 VStack(spacing: 0) {
                     SplitView(layout: $model.center, sessions: all, fixtureContent: fixtureContent, actions: actions)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    DockView(dock: $dock, open: model.layout.dockOpen, path: dockPath, fixtureContent: fixtureContent, actions: shellActions,
+                    DockView(dock: dockBinding, open: model.layout.dockOpen, path: dockPath, fixtureContent: fixtureContent, actions: shellActions,
                              onToggle: { model.toggleDock() })
                         .frame(height: model.layout.dockOpen ? geo.size.height * 0.3 : DockHeader.height)
                 }
@@ -43,6 +49,7 @@ struct CenterView: View {
         .onChange(of: model.center.selected) { _, new in if model.selectedTab != new { model.select(tab: new) } }
         .onChange(of: model.center.focusedPane) { _, _ in model.focusSelectedTerminal() }
         .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
+        .onChange(of: model.selectedProjectID) { _, _ in if model.layout.dockOpen { ensureShell() } }
         .onAppear { if model.layout.dockOpen { ensureShell() } }
         .onChange(of: model.dockCommand) { _, c in runDock(c.kind) }
         .onChange(of: model.dockFocusTick) { _, _ in
@@ -85,12 +92,12 @@ struct CenterView: View {
     private var tabStrip: some View {
         HStack(spacing: 0) {
             tab(.project, label: "Project") { Image(systemName: "square.stack.3d.up").font(Fonts.icon(11)); Text("Project") }
-            ForEach(all.filter { !$0.isSubagent && model.center.tabs.contains(.session($0.id)) }) { s in
+            ForEach(model.viewedArchivedID != nil ? [] : all.filter { !$0.isSubagent && model.center.tabs.contains(.session($0.id)) }) { s in
                 tab(.session(s.id), label: "\(s.agent.displayName) \(s.title), \(s.state.spokenLabel)") {
                     AgentChip(s.agent); Text(s.title); StateGlyph(s.state)
                 }
             }
-            newSessionMenu
+            if model.viewedArchivedID == nil { newSessionMenu }
             Spacer(minLength: 0)
         }
         .frame(height: Metrics.tabs).background(t.chrome.color)

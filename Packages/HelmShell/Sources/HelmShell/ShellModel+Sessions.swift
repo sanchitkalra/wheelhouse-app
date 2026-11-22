@@ -31,6 +31,8 @@ extension ShellModel {
 
     /// ⌘T / `+` menu: new session in the selected project, tab selected and terminal focused.
     public func startSession(agent: AgentID) {
+        guard viewedArchivedID == nil else { return }
+        if unsafeToStartSessions { select(tab: .project); return }   // the banner explains the fix
         guard let m = manager, let pid = selectedProjectID, let id = m.newSession(projectId: pid, agent: agent) else { return }
         syncTabs()
         select(tab: .session(id))
@@ -88,6 +90,10 @@ extension ShellModel {
     /// Centre-area callbacks wired to the session manager (empty defaults when sessions are off).
     var centerActions: CenterActions {
         var a = CenterActions()
+        a.projectView = { [self] in
+            if let d = projectViewData { AnyView(ProjectView(data: d, actions: projectActions)) }
+            else { AnyView(ProjectEmptyView { self.newProject() }) }
+        }
         guard let m = manager else { return a }
         a.terminal = { id in m.backend.terminalView(id: id) }
         a.dockTerminal = { shell, cwd in

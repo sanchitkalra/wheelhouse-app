@@ -66,32 +66,69 @@ public struct ArchiveRow: View {
             .padding(.leading, 26).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle())
-        .accessibilityLabel("Archive, \(count) projects")
+        .help("Browse archived projects").accessibilityLabel("Archive, \(count) projects")
     }
 }
 
 public struct TodoRowView: View {
     @Environment(\.helmTheme) private var t
-    let todo: Todo, repoName: String?, now: Int, onToggle: () -> Void
-    public init(_ todo: Todo, repoName: String? = nil, now: Int, onToggle: @escaping () -> Void = {}) {
-        self.todo = todo; self.repoName = repoName; self.now = now; self.onToggle = onToggle
+    @State private var hover = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    let todo: Todo, repoName: String?, now: Int, isEditing: Bool, linkTitle: String?
+    let onToggle: () -> Void, onBeginEdit: () -> Void, onCommit: (String) -> Void, onCancel: () -> Void, onDelete: () -> Void, onLink: () -> Void
+    public init(_ todo: Todo, repoName: String? = nil, now: Int, isEditing: Bool = false, linkTitle: String? = nil,
+                onBeginEdit: @escaping () -> Void = {}, onCommit: @escaping (String) -> Void = { _ in }, onCancel: @escaping () -> Void = {},
+                onDelete: @escaping () -> Void = {}, onLink: @escaping () -> Void = {}, onToggle: @escaping () -> Void = {}) {
+        self.todo = todo; self.repoName = repoName; self.now = now; self.isEditing = isEditing; self.linkTitle = linkTitle
+        self.onBeginEdit = onBeginEdit; self.onCommit = onCommit; self.onCancel = onCancel; self.onDelete = onDelete; self.onLink = onLink; self.onToggle = onToggle
+    }
+    /// VoiceOver label: "<text>, <repo>, captured <age>".
+    nonisolated public static func spokenLabel(_ todo: Todo, repoName: String?, now: Int) -> String {
+        "\(todo.text)\(repoName.map { ", \($0)" } ?? ""), captured \(RelativeAge.string(since: todo.createdAt, now: now))"
     }
     public var body: some View {
         let done = todo.doneAt != nil
-        Button(action: onToggle) {
+        HStack(spacing: 8) {
+            Button(action: onToggle) {
+                Image(systemName: done ? "checkmark.square.fill" : "square").font(Fonts.icon(12)).foregroundStyle(t.muted.color).frame(width: 16, height: Metrics.row)
+            }
+            .buttonStyle(.plain).help(done ? "Mark not done" : "Mark done").accessibilityLabel(done ? "Mark not done" : "Mark done")
+            content(done)
+        }
+        .padding(.horizontal, 10).frame(height: Metrics.row)
+        .background(RoundedRectangle(cornerRadius: Metrics.radiusButton).fill((hover ? t.hover : nil)?.color ?? .clear))
+        .contentShape(Rectangle()).onHover { hover = $0 }
+        .onTapGesture(count: 2, perform: onBeginEdit)
+        .focusable().focusEffectDisabled()
+        .onKeyPress(.return) { onBeginEdit(); return .handled }
+        .onKeyPress(.delete) { onDelete(); return .handled }
+        .contextMenu {
+            Button("Edit", action: onBeginEdit)
+            if let linkTitle { Button(linkTitle, action: onLink) }
+            Button("Delete", role: .destructive, action: onDelete)
+        }
+    }
+    @ViewBuilder private func content(_ done: Bool) -> some View {
+        if isEditing {
+            TextField("Edit todo", text: $draft).textFieldStyle(.plain).font(Fonts.ui).foregroundStyle(t.text.color)
+                .focused($focused).onSubmit { onCommit(draft) }.onExitCommand(perform: onCancel)
+                .onAppear { draft = todo.text; focused = true }
+                .accessibilityLabel("Edit todo")
+        } else {
             HStack(spacing: 8) {
-                Image(systemName: done ? "checkmark.square.fill" : "square").font(Fonts.icon(12)).foregroundStyle(t.muted.color)
-                Text(todo.text).font(Fonts.ui).foregroundStyle((done ? t.muted : t.text).color).strikethrough(done).lineLimit(1)
+                Text(todo.text).font(Fonts.ui).foregroundStyle((done ? t.muted : t.text).color).strikethrough(done).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 4)
                 if let repoName { RepoChip(repoName) }
                 Text(RelativeAge.string(since: todo.createdAt, now: now)).font(Fonts.uiSmall).foregroundStyle(t.muted.color)
             }
-            .padding(.horizontal, 10).frame(height: Metrics.row)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spokenLabel(todo, repoName: repoName, now: now))
+            .accessibilityValue(done ? "done" : "not done")
+            .accessibilityAction(named: "Edit", onBeginEdit)
+            .accessibilityAction(named: "Delete", onDelete)
+            .accessibilityAction(named: linkTitle ?? "Link", onLink)
         }
-        .buttonStyle(RowButtonStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(todo.text)\(repoName.map { ", \($0)" } ?? "")")
-        .accessibilityValue(done ? "done" : "not done")
     }
 }
 

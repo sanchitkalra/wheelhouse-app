@@ -26,11 +26,11 @@ struct TitleBarView: View {
     }
     private var breadcrumb: some View {
         HStack(spacing: 6) {
-            if let p = model.selectedProject {
+            if let p = model.shownProject {
                 Image(systemName: "arrow.triangle.branch").font(Fonts.icon(11)).foregroundStyle(t.muted.color)
                 Text(p.repo.name).foregroundStyle(t.secondary.color)
                 Text("/").foregroundStyle(t.muted.color)
-                Text(p.row.project.name).font(Fonts.uiMedium).foregroundStyle(t.text.color)
+                Text(p.project.name).font(Fonts.uiMedium).foregroundStyle(t.text.color)
             }
         }
         .lineLimit(1).frame(maxWidth: 360, alignment: .leading)

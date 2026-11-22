@@ -185,12 +185,13 @@ struct StoreContractTests {
         // an archived project with the newest timestamp must NOT lift its repo's group order
         try s.insert(proj("c-arch", "c", active: 10_000, status: .archived))
         let snap = try s.sidebarSnapshot(now: now)
-        #expect(snap.groups.map(\.repo.id) == ["a", "b", "c"])           // a(300) > b(250) > c(50)
+        // M4 contract section 3 change 1: live-less repos with archived projects keep a group, after the live groups
+        #expect(snap.groups.map(\.repo.id) == ["a", "b", "c", "onlyArchived"])           // a(300) > b(250) > c(50)
         #expect(snap.groups[0].live.map(\.id) == ["a2", "a1"])
         #expect(snap.groups[1].live.map(\.id) == ["b2", "b1"])
         #expect(snap.groups[2].archivedCount == 1)
         #expect(snap.groups[0].archivedCount == 0)
-        #expect(!snap.groups.contains { $0.repo.id == "onlyArchived" })
+        #expect(snap.groups[3].live.isEmpty && snap.groups[3].archivedCount == 1)
         #expect(snap.liveCount == 5)
     }
 
@@ -283,7 +284,7 @@ struct StoreContractTests {
         #expect(g.count == 1 && g[0].live.map(\.id) == ["p1"] && g[0].archivedCount == 1)
         try s.setProjectStatus(id: "p1", .archived)
         g = try s.sidebarSnapshot(now: now).groups
-        #expect(g.isEmpty)                                      // no live projects -> no group
+        #expect(g.count == 1 && g[0].live.isEmpty && g[0].archivedCount == 2)   // M4: archived-only repo keeps its group
         try s.setProjectStatus(id: "p2", .live)
         g = try s.sidebarSnapshot(now: now).groups
         #expect(g.count == 1 && g[0].live.map(\.id) == ["p2"] && g[0].archivedCount == 1)
