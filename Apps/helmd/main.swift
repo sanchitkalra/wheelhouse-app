@@ -1,1 +1,40 @@
-print("helmd: stub")
+import Foundation
+import HelmIPC
+import HelmDaemon
+
+// helmd            run the daemon (env: HELM_SOCKET, HELM_LOG, HELM_ALLOWLIST, HELM_APPROVAL_TIMEOUT)
+// helmd --watch    print state changes and pending approvals
+// helmd --approve <id>
+let args = CommandLine.arguments.dropFirst()
+setvbuf(stdout, nil, _IOLBF, 0)
+
+func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
+
+switch args.first {
+case "--watch":
+    guard let c = try? Client.connect() else { fail("helmd: cannot connect to \(IPC.socketPath())") }
+    c.send(Message(type: .subscribe))
+    while let m = c.receive() {
+        switch m.type {
+        case .stateChanged: print("state \(m.sessionId ?? "?") \(m.state?.rawValue ?? "?") \(m.reason ?? "")")
+        case .approvalPending: print("pending \(m.approvalId ?? "?") \(m.sessionId ?? "?") \(m.command ?? "")")
+        case .approvalResolved: print("resolved \(m.approvalId ?? "?") \(m.decision?.rawValue ?? "?")")
+        default: break
+        }
+    }
+case "--approve":
+    guard args.count == 2, let id = args.dropFirst().first else { fail("usage: helmd --approve <id>") }
+    guard let c = try? Client.connect() else { fail("helmd: cannot connect to \(IPC.socketPath())") }
+    c.send(Message(type: .approve, approvalId: id))
+    c.close() // ponytail: no ack; --watch shows `resolved`
+case nil:
+    let d = Daemon(config: .fromEnv())
+    do { try d.start() } catch { fail("helmd: \(error)") }
+    signal(SIGTERM, SIG_IGN)
+    let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    src.setEventHandler { d.stop(); exit(0) }
+    src.resume()
+    dispatchMain()
+default:
+    fail("usage: helmd [--watch | --approve <id>]")
+}

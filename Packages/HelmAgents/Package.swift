@@ -7,6 +7,7 @@ let package = Package(
     dependencies: [.package(path: "../HelmCore")],
     targets: [
         .target(name: "HelmAgents", dependencies: ["HelmCore"]),
-        .testTarget(name: "HelmAgentsTests", dependencies: ["HelmAgents"]),
+        .testTarget(name: "HelmAgentsTests", dependencies: ["HelmAgents"],
+                    resources: [.copy("Fixtures")]),
     ]
 )

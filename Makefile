@@ -14,4 +14,5 @@ snapshots lint test-real soak:
 	@echo "$@: not implemented yet (see HELM_PLAN.md Appendix D)"
 ghosttykit:
 	cd vendor/ghostty && zig build -Doptimize=ReleaseFast -Demit-xcframework=true -Dxcframework-target=native
+	printf 'module GhosttyKit {\n  header "ghostty.h"\n  export *\n}\n' > vendor/ghostty/macos/GhosttyKit.xcframework/macos-arm64/Headers/module.modulemap
 	@ls -d vendor/ghostty/macos/GhosttyKit.xcframework

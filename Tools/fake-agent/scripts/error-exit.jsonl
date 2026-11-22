@@ -1,0 +1,4 @@
+{"emit":"SessionStart"}
+{"emit":"UserPromptSubmit"}
+{"print":"fatal: something broke"}
+{"exit":1}

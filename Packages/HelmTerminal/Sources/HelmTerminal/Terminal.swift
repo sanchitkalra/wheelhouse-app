@@ -1,0 +1,195 @@
+import AppKit
+import SwiftUI
+import GhosttyKit
+
+/// The only module that imports GhosttyKit. The rest of the app sees `TerminalLaunch` + `TerminalView`.
+public struct TerminalLaunch {
+    public var command: String?          // shell command line; nil = user's login shell
+    public var cwd: String?
+    public var env: [String: String]
+    public init(command: String? = nil, cwd: String? = nil, env: [String: String] = [:]) {
+        self.command = command; self.cwd = cwd; self.env = env
+    }
+}
+
+/// Called for every key equivalent the terminal sees BEFORE it is sent to the pty.
+/// Return true if the app handled it (main-menu shortcut). Defaults to the main menu.
+public enum TerminalKeyRouting {
+    public static var appHandles: (NSEvent) -> Bool = { NSApp.mainMenu?.performKeyEquivalent(with: $0) ?? false }
+}
+
+final class GhosttyRuntime {
+    static let shared = GhosttyRuntime()
+    var app: ghostty_app_t?
+
+    private init() {
+        _ = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
+        guard let cfg = ghostty_config_new() else { return }
+        ghostty_config_load_default_files(cfg)
+        ghostty_config_finalize(cfg)
+        var rt = ghostty_runtime_config_s(
+            userdata: Unmanaged.passUnretained(self).toOpaque(),
+            supports_selection_clipboard: false,
+            wakeup_cb: { ud in
+                let me = Unmanaged<GhosttyRuntime>.fromOpaque(ud!).takeUnretainedValue()
+                DispatchQueue.main.async { if let a = me.app { ghostty_app_tick(a) } }
+            },
+            action_cb: { _, _, _ in false },
+            read_clipboard_cb: { ud, _, state, _, _, _ in
+                guard let ud else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
+                let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
+                let s = NSPasteboard.general.string(forType: .string) ?? ""
+                v.completeClipboard(s, state: state)
+                return GHOSTTY_CLIPBOARD_READ_STARTED
+            },
+            confirm_read_clipboard_cb: { ud, _, state, _ in
+                guard let ud else { return }
+                let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
+                v.completeClipboard(NSPasteboard.general.string(forType: .string) ?? "", state: state, confirmed: true)
+            },
+            write_clipboard_cb: { _, _, content, len, _ in
+                guard len > 0 else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(String(cString: content.pointee.data), forType: .string)
+            },
+            close_surface_cb: { ud, _ in
+                guard let ud else { return }
+                let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
+                DispatchQueue.main.async { v.onExit?() }
+            })
+        app = ghostty_app_new(&rt, cfg)
+    }
+}
+
+public final class TerminalSurfaceView: NSView {
+    var surface: ghostty_surface_t?
+    public var onExit: (() -> Void)?
+
+    public init(_ launch: TerminalLaunch) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        guard let app = GhosttyRuntime.shared.app else { return }
+        var cfg = ghostty_surface_config_new()
+        cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
+        cfg.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(self).toOpaque()))
+        cfg.userdata = Unmanaged.passUnretained(self).toOpaque()
+        cfg.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        // C strings must outlive ghostty_surface_new.
+        let cmd = launch.command.flatMap { strdup($0) }, cwd = launch.cwd.flatMap { strdup($0) }
+        let envs: [(UnsafeMutablePointer<CChar>, UnsafeMutablePointer<CChar>)] = launch.env.map { (strdup($0.key)!, strdup($0.value)!) }
+        defer { free(cmd); free(cwd); envs.forEach { free($0.0); free($0.1) } }
+        cfg.command = UnsafePointer(cmd); cfg.working_directory = UnsafePointer(cwd)
+        var cenv: [ghostty_env_var_s] = envs.map { ghostty_env_var_s(key: UnsafePointer($0.0), value: UnsafePointer($0.1)) }
+        cenv.withUnsafeMutableBufferPointer { buf in
+            cfg.env_vars = buf.baseAddress; cfg.env_var_count = buf.count
+            surface = ghostty_surface_new(app, &cfg)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { if let s = surface { ghostty_surface_free(s) } }
+
+    func completeClipboard(_ s: String, state: UnsafeMutableRawPointer?, confirmed: Bool = false) {
+        guard let surface else { return }
+        s.withCString { c in
+            var item = ghostty_clipboard_content_s(mime: "text/plain", data: c, len: strlen(c))
+            withUnsafePointer(to: &item) { p in
+                var done = ghostty_clipboard_complete_s(contents: p, contents_len: 1, available: nil, available_len: 0, confirmed: confirmed, remember: false)
+                ghostty_surface_complete_clipboard_request(surface, &done, state!)
+            }
+        }
+    }
+
+    // MARK: layout
+    public override var acceptsFirstResponder: Bool { true }
+    public override func becomeFirstResponder() -> Bool { surface.map { ghostty_surface_set_focus($0, true) }; return true }
+    public override func resignFirstResponder() -> Bool { surface.map { ghostty_surface_set_focus($0, false) }; return true }
+    public override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); syncSize() }
+    public override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); syncSize() }
+    public override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); syncSize() }
+    private func syncSize() {
+        guard let surface else { return }
+        let b = convertToBacking(bounds)
+        let sc = window?.backingScaleFactor ?? 2
+        ghostty_surface_set_content_scale(surface, sc, sc)
+        ghostty_surface_set_size(surface, UInt32(max(b.width, 1)), UInt32(max(b.height, 1)))
+    }
+
+    // MARK: keys
+    private func mods(_ f: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
+        var m: UInt32 = 0
+        if f.contains(.shift) { m |= GHOSTTY_MODS_SHIFT.rawValue }
+        if f.contains(.control) { m |= GHOSTTY_MODS_CTRL.rawValue }
+        if f.contains(.option) { m |= GHOSTTY_MODS_ALT.rawValue }
+        if f.contains(.command) { m |= GHOSTTY_MODS_SUPER.rawValue }
+        if f.contains(.capsLock) { m |= GHOSTTY_MODS_CAPS.rawValue }
+        return ghostty_input_mods_e(m)
+    }
+    private func send(_ e: NSEvent, _ action: ghostty_input_action_e) -> Bool {
+        guard let surface else { return false }
+        var k = ghostty_input_key_s()
+        k.action = action
+        k.keycode = UInt32(e.keyCode)
+        k.mods = mods(e.modifierFlags)
+        k.consumed_mods = mods(e.modifierFlags.subtracting([.control, .command]))
+        k.unshifted_codepoint = e.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
+        var text: String?
+        if action != GHOSTTY_ACTION_RELEASE, var c = e.characters, let sc = c.unicodeScalars.first {
+            if c.unicodeScalars.count == 1, sc.value < 0x20 { c = e.characters(byApplyingModifiers: e.modifierFlags.subtracting(.control)) ?? "" }
+            if !(sc.value >= 0xF700 && sc.value <= 0xF8FF) && !c.isEmpty { text = c }
+        }
+        if let text { return text.withCString { k.text = $0; return ghostty_surface_key(surface, k) } }
+        return ghostty_surface_key(surface, k)
+    }
+    public override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        guard e.type == .keyDown, window?.firstResponder === self else { return false }
+        // App shortcuts first (⌘K/⌘J/⌘B/...). Then ⌘V/⌘C for the terminal itself.
+        if e.modifierFlags.contains(.command), TerminalKeyRouting.appHandles(e) { return true }
+        return false
+    }
+    public override func keyDown(with e: NSEvent) {
+        if e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers == "v", let s = NSPasteboard.general.string(forType: .string), let surface {
+            s.withCString { ghostty_surface_paste_text(surface, $0, UInt(strlen($0))) }; return
+        }
+        if e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers == "c", let surface, ghostty_surface_has_selection(surface) {
+            _ = ghostty_surface_binding_action(surface, "copy_to_clipboard", 17); return
+        }
+        _ = send(e, e.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS)
+    }
+    public override func keyUp(with e: NSEvent) { _ = send(e, GHOSTTY_ACTION_RELEASE) }
+
+    // MARK: mouse
+    private func pos(_ e: NSEvent) {
+        guard let surface else { return }
+        let p = convert(e.locationInWindow, from: nil)
+        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mods(e.modifierFlags))
+    }
+    private func button(_ e: NSEvent, _ st: ghostty_input_mouse_state_e, _ b: ghostty_input_mouse_button_e) {
+        guard let surface else { return }
+        pos(e); _ = ghostty_surface_mouse_button(surface, st, b, mods(e.modifierFlags))
+    }
+    public override func mouseDown(with e: NSEvent) { window?.makeFirstResponder(self); button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT) }
+    public override func mouseUp(with e: NSEvent) { button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
+    public override func rightMouseDown(with e: NSEvent) { button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) }
+    public override func rightMouseUp(with e: NSEvent) { button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT) }
+    public override func mouseMoved(with e: NSEvent) { pos(e) }
+    public override func mouseDragged(with e: NSEvent) { pos(e) }
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    public override func scrollWheel(with e: NSEvent) {
+        guard let surface else { return }
+        var x = e.scrollingDeltaX, y = e.scrollingDeltaY
+        var m: Int32 = e.hasPreciseScrollingDeltas ? 1 : 0
+        if e.hasPreciseScrollingDeltas { x *= 2; y *= 2 }
+        m |= Int32(e.momentumPhase.rawValue & 0x7) << 1
+        ghostty_surface_mouse_scroll(surface, x, y, m)
+    }
+}
+
+public struct TerminalView: NSViewRepresentable {
+    let launch: TerminalLaunch
+    public init(_ launch: TerminalLaunch) { self.launch = launch }
+    public func makeNSView(context: Context) -> TerminalSurfaceView { TerminalSurfaceView(launch) }
+    public func updateNSView(_ v: TerminalSurfaceView, context: Context) {}
+}

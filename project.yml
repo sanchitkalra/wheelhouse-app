@@ -28,7 +28,6 @@ targets:
     type: tool
     platform: macOS
     sources: [Apps/helm-hook]
-    dependencies: [{ package: HelmIPC }]
   fake-agent:
     type: tool
     platform: macOS

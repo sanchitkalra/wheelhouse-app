@@ -1,0 +1,4 @@
+{"emit":"SessionStart"}
+{"emit":"UserPromptSubmit"}
+{"emit":"PermissionRequest","tool":"Bash","command":"rm -rf build"}
+{"emit":"Stop"}

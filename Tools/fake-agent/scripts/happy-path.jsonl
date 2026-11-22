@@ -1,0 +1,5 @@
+{"emit":"SessionStart"}
+{"after_ms":100,"emit":"UserPromptSubmit"}
+{"print":"\u001b[32mworking...\u001b[0m"}
+{"after_ms":200,"emit":"PostToolUse","path":"/tmp/a.swift"}
+{"after_ms":100,"emit":"Stop"}

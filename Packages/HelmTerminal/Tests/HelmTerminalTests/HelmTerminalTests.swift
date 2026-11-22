@@ -1,3 +1,3 @@
 import Testing
 @testable import HelmTerminal
-@Test func moduleLoads() { #expect(HelmTerminalModule.name == "HelmTerminal") }
+@Test func launchDefaults() { #expect(TerminalLaunch().env.isEmpty) }
