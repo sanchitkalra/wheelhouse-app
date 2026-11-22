@@ -37,12 +37,11 @@ extension ShellModel {
     func resumeSession(_ id: String) { manager?.resume(sessionId: id); focusSelectedTerminal() }
     func closeSession(_ tab: CenterTab) {
         guard case .session(let id) = tab else { return }
-        manager?.close(sessionId: id); lastClosedWasShell = false
+        manager?.close(sessionId: id)
         syncTabs()
     }
 
     func sendDock(_ k: DockCommand.Kind) {
-        if k == .close { lastClosedWasShell = true }
         dockCommand = DockCommand(seq: dockCommand.seq + 1, kind: k)
     }
     var dockHasFocus: Bool { manager?.focusedTerminalID()?.hasPrefix("dock:") == true }
@@ -61,7 +60,7 @@ extension ShellModel {
     }
     /// ⇧⌘T: reopen the project's most recently closed session.
     public func reopenClosedSession() {
-        if dockHasFocus || lastClosedWasShell { if !layout.dockOpen { layout.dockOpen = true }; sendDock(.reopen); return }
+        if dockHasFocus { sendDock(.reopen); return }   // the focused area decides: dock → last closed shell, agent → last closed session
         guard let m = manager, let pid = selectedProjectID, let id = m.reopenLastClosed(projectId: pid) else { return }
         syncTabs(); select(tab: .session(id))
     }
@@ -96,7 +95,6 @@ extension ShellModel {
         a.onCloseTab = { tab in self.closeSession(tab) }
         a.onDockEmpty = { self.focusSelectedTerminal() }
         a.onCloseShell = { shell in
-            self.lastClosedWasShell = true
             m.backend.release(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
         a.focusShell = { shell in m.backend.focus(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
         return a

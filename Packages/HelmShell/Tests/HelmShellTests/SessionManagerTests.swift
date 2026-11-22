@@ -153,7 +153,10 @@ struct SessionManagerTests {
         model.closeCurrent(); #expect(model.dockCommand.kind == .close)
         backend.focusedTerminal = nil
         model.newSession(); #expect(backend.started.count == 1)
-        model.reopenClosedSession(); #expect(model.dockCommand.kind == .reopen)   // last thing closed was a shell, even though focus left the dock
+        model.reopenClosedSession(); #expect(model.dockCommand.kind != .reopen)   // agent focused: reopens an agent session, not a shell
+        backend.focusedTerminal = "dock:p:shell-1"
+        model.reopenClosedSession(); #expect(model.dockCommand.kind == .reopen)   // dock focused: reopens a shell
+        backend.focusedTerminal = nil
         let t = model.dockFocusTick; model.layout.dockOpen = false
         model.toggleDock(); #expect(model.layout.dockOpen && model.dockFocusTick == t + 1)   // ⌘J into the dock moves focus there
     }

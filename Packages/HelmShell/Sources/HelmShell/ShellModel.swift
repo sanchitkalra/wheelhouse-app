@@ -80,7 +80,6 @@ public final class ShellModel {
     /// ⌘T / ⌘1–9 / ⌘W while a dock shell has focus: CenterView (owner of the shell tabs) performs it on the dock.
     public struct DockCommand: Equatable { public enum Kind: Equatable { case new, close, reopen, select(Int) }; var seq: Int; var kind: Kind }
     public var dockCommand = DockCommand(seq: 0, kind: .new)
-    public var lastClosedWasShell = false   // ⇧⌘T reopens whichever kind of tab was closed last
     public var dockFocusTick = 0   // ⌘`: CenterView focuses the selected dock shell (creating one if needed)
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
