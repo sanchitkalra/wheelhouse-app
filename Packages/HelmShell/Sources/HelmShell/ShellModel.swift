@@ -77,7 +77,9 @@ public final class ShellModel {
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
     public var hooksSheetOpen = false
-    public var dockCloseTick = 0   // ⌘W with a dock shell focused: CenterView (owner of the shell tabs) closes the selected one
+    /// ⌘T / ⌘1–9 / ⌘W while a dock shell has focus: CenterView (owner of the shell tabs) performs it on the dock.
+    public struct DockCommand: Equatable { public enum Kind: Equatable { case new, close, select(Int) }; var seq: Int; var kind: Kind }
+    public var dockCommand = DockCommand(seq: 0, kind: .new)
     public var dockFocusTick = 0   // ⌘`: CenterView focuses the selected dock shell (creating one if needed)
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
@@ -142,7 +144,8 @@ public final class ShellModel {
 
     // MARK: stubs (real behaviour: M5 / later)
     public func newProject() { lastCommand = "newProject" }
-    public func newSession() { lastCommand = "newSession"; startSession(agent: .claude) }
+    /// ⌘T: a new shell when the dock has focus, else a new agent session.
+    public func newSession() { lastCommand = "newSession"; if dockHasFocus { sendDock(.new) } else { startSession(agent: .claude) } }
     public func openCommandBar() { lastCommand = "commandBar" }
     public func splitCenter() { lastCommand = "split"; center.toggleSplit(); select(tab: center.selected) }
 

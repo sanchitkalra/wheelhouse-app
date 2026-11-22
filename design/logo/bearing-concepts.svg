@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1100" height="375" viewBox="0 0 1100 375" role="img" aria-labelledby="title description">
+  <title id="title">Bearing logo variations</title>
+  <desc id="description">The original Bearing compass beside four variations: True North, Waypoint, Beacon, and Cut Compass.</desc>
+  <defs>
+    <linearGradient id="tile" x2=".85" y2="1">
+      <stop stop-color="#343043"/>
+      <stop offset="1" stop-color="#17181c"/>
+    </linearGradient>
+    <linearGradient id="violet" x1=".15" y1="0" x2=".87" y2="1">
+      <stop stop-color="#e0d6ff"/>
+      <stop offset="1" stop-color="#987cf8"/>
+    </linearGradient>
+    <rect id="base" x="1" y="1" width="176" height="176" rx="39" fill="url(#tile)" stroke="#51495f" stroke-width="1.2"/>
+    <mask id="compass-cutout">
+      <rect width="178" height="178" fill="white"/>
+      <path d="m112 65-14 33-34 16 16-34Z" fill="black"/>
+      <path d="m130 30 29 29-23 23-29-29Z" fill="black"/>
+    </mask>
+    <style>
+      text { font-family: 'Helvetica Neue', Helvetica, sans-serif; }
+      .heading { font-size: 34px; font-weight: 650; fill: #f1eef6; }
+      .name { font-size: 18px; font-weight: 600; fill: #f1eef6; text-anchor: middle; }
+      .caption { font-size: 14px; fill: #aba6b5; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect width="1100" height="375" fill="#141517"/>
+  <text class="heading" x="41" y="67">Bearing logo variations</text>
+
+  <g transform="translate(41 105)">
+    <use xlink:href="#base"/>
+    <path d="M105 43a49 49 0 1 0 30 30" fill="none" stroke="#8b78ca" stroke-width="6" stroke-linecap="round"/>
+    <path d="m113 65-13 33-35 16 15-35Z" fill="url(#violet)"/>
+    <path d="m113 65-13 33-11-9Z" fill="#735bc2"/>
+    <path d="m130 36 10 10-10 10-10-10Z" fill="#e9e0ff"/>
+    <text class="name" x="89" y="208">Bearing</text>
+    <text class="caption" x="89" y="231">Original</text>
+  </g>
+
+  <g transform="translate(251 105)">
+    <use xlink:href="#base"/>
+    <path d="M65 52a47 47 0 1 0 48 0" fill="none" stroke="#8b78ca" stroke-width="6" stroke-linecap="round"/>
+    <path d="m89 58 15 40-15 22-15-22Z" fill="url(#violet)"/>
+    <path d="m89 58 15 40-15-7Z" fill="#a38ce8"/>
+    <path d="m89 29 10 10-10 10-10-10Z" fill="#e9e0ff"/>
+    <text class="name" x="89" y="208">True North</text>
+    <text class="caption" x="89" y="231">A needle aimed straight up</text>
+  </g>
+
+  <g transform="translate(461 105)">
+    <use xlink:href="#base"/>
+    <path d="M134 90a45 45 0 1 1-45-45" fill="none" stroke="#8672be" stroke-width="7" stroke-linecap="round"/>
+    <path d="m76 82 51-33-32 53-29 11Z" fill="url(#violet)"/>
+    <path d="m127 49-32 53-8-11Z" fill="#9b82e3"/>
+    <path d="m139 28 10 10-10 10-10-10Z" fill="#eee7ff"/>
+    <text class="name" x="89" y="208">Waypoint</text>
+    <text class="caption" x="89" y="231">The needle reaches for a point</text>
+  </g>
+
+  <g transform="translate(671 105)">
+    <use xlink:href="#base"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M103 42a49 49 0 1 0 33 33" stroke="#665585" stroke-width="6"/>
+      <path d="M93 58a31 31 0 1 0 27 27" stroke="#ad95ee" stroke-width="6"/>
+    </g>
+    <path d="m107 71-10 24-26 12 12-25Z" fill="url(#violet)"/>
+    <path d="m130 33 12 12-12 12-12-12Z" fill="#eee7ff"/>
+    <text class="name" x="89" y="208">Beacon</text>
+    <text class="caption" x="89" y="231">An extra ring marks the signal</text>
+  </g>
+
+  <g transform="translate(881 105)">
+    <use xlink:href="#base"/>
+    <circle cx="89" cy="89" r="49" fill="url(#violet)" mask="url(#compass-cutout)"/>
+    <path d="m131 37 11 11-11 11-11-11Z" fill="#eee7ff"/>
+    <text class="name" x="89" y="208">Cut Compass</text>
+    <text class="caption" x="89" y="231">A needle cut into a solid disc</text>
+  </g>
+</svg>

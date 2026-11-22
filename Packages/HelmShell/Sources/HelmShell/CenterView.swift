@@ -44,10 +44,7 @@ struct CenterView: View {
         .onChange(of: model.center.focusedPane) { _, _ in model.focusSelectedTerminal() }
         .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
         .onAppear { if model.layout.dockOpen { ensureShell() } }
-        .onChange(of: model.dockCloseTick) { _, _ in
-            guard let id = dock.selected else { return }
-            dock.close(id); actions.onCloseShell(id); model.focusSelectedTerminal()
-        }
+        .onChange(of: model.dockCommand) { _, c in runDock(c.kind) }
         .onChange(of: model.dockFocusTick) { _, _ in
             ensureShell()
             Task { @MainActor in   // the shell's view may not exist until the dock has laid out
@@ -60,6 +57,22 @@ struct CenterView: View {
     /// Dock cwd = the selected project's worktree (fixture: the canvas path).
     private var dockPath: String? {
         fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedCwd
+    }
+    private func runDock(_ k: ShellModel.DockCommand.Kind) {
+        switch k {
+        case .close:
+            guard let id = dock.selected else { return }
+            dock.close(id); actions.onCloseShell(id)
+            if dock.selected == nil { model.focusSelectedTerminal() } else { focusDockShell() }
+        case .new: dock.add(); focusDockShell()
+        case .select(let n): if dock.tabs.indices.contains(n - 1) { dock.selected = dock.tabs[n - 1].id; focusDockShell() }
+        }
+    }
+    private func focusDockShell() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            if let id = dock.selected { actions.focusShell(id) }
+        }
     }
     private func ensureShell() { if !fixtureContent && dock.tabs.isEmpty { dock.add() } }
     private var shellActions: CenterActions {

@@ -41,6 +41,7 @@ extension ShellModel {
         syncTabs()
     }
 
+    func sendDock(_ k: DockCommand.Kind) { dockCommand = DockCommand(seq: dockCommand.seq + 1, kind: k) }
     var dockHasFocus: Bool { manager?.focusedTerminalID()?.hasPrefix("dock:") == true }
 
     /// ⌘`: jump between the agent and the dock shell (opens the dock when needed).
@@ -53,7 +54,7 @@ extension ShellModel {
 
     /// ⌘W: closes the focused dock shell, else the selected session tab (never the window or the app).
     public func closeCurrent() {
-        if dockHasFocus { dockCloseTick += 1 } else { closeSession(center.selected) }
+        if dockHasFocus { sendDock(.close) } else { closeSession(center.selected) }
     }
     /// ⇧⌘T: reopen the project's most recently closed session.
     public func reopenClosedSession() {

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="178" height="178" viewBox="0 0 178 178" role="img" aria-labelledby="title description">
+  <title id="title">Bearing</title>
+  <desc id="description">A violet compass needle and heading diamond on a charcoal tile.</desc>
+  <defs>
+    <linearGradient id="tile" x2=".85" y2="1">
+      <stop stop-color="#343043"/>
+      <stop offset="1" stop-color="#17181c"/>
+    </linearGradient>
+    <linearGradient id="violet" x1=".15" y1="0" x2=".87" y2="1">
+      <stop stop-color="#e0d6ff"/>
+      <stop offset="1" stop-color="#987cf8"/>
+    </linearGradient>
+    <rect id="base" x="1" y="1" width="176" height="176" rx="39" fill="url(#tile)" stroke="#51495f" stroke-width="1.2"/>
+  </defs>
+  <use xlink:href="#base"/>
+  <path d="M105 43a49 49 0 1 0 30 30" fill="none" stroke="#8b78ca" stroke-width="6" stroke-linecap="round"/>
+  <path d="m113 65-13 33-35 16 15-35Z" fill="url(#violet)"/>
+  <path d="m113 65-13 33-11-9Z" fill="#735bc2"/>
+  <path d="m130 36 10 10-10 10-10-10Z" fill="#e9e0ff"/>
+</svg>

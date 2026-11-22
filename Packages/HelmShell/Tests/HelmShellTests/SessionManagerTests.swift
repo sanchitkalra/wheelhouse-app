@@ -10,6 +10,8 @@ import HelmTerminal
     var started: [(id: String, launch: TerminalLaunch)] = []
     var exits: [String: (Int32?) -> Void] = [:]
     var released: [String] = [], focused: [String] = []
+    var focusedTerminal: String?
+    func focusedID() -> String? { focusedTerminal }
     func start(id: String, launch: TerminalLaunch, onExit: @escaping (Int32?) -> Void) { started.append((id, launch)); exits[id] = onExit }
     func release(id: String) { released.append(id) }
     func focus(id: String) { focused.append(id) }
@@ -131,5 +133,18 @@ struct SessionManagerTests {
         model.select(projectID: "pw")   // other project: its tabs only; terminal keeps running
         #expect(!model.center.tabs.contains(.session(id)) && model.manager?.running.contains(id) == true)
         #expect(model.jumpToNextNeedsYou() == "p" && model.center.selected == .session(id))
+    }
+
+    /// ⌘T / ⌘2 / ⌘W act on whichever area has focus: dock shell → dock command, agent → agent tabs.
+    @Test func shortcutsFollowFocus() throws {
+        let model = ShellModel(defaults: UserDefaults(suiteName: "helm.test.\(UUID().uuidString)") ?? .standard)
+        model.attach(store: store); model.attach(manager: manager()); model.select(projectID: "p")
+        backend.focusedTerminal = "dock:p:shell-1"
+        let seq = model.dockCommand.seq
+        model.newSession(); #expect(backend.started.isEmpty && model.dockCommand == .init(seq: seq + 1, kind: .new))
+        model.selectTab(number: 2); #expect(model.dockCommand.kind == .select(2) && model.center.selected == .project)
+        model.closeCurrent(); #expect(model.dockCommand.kind == .close)
+        backend.focusedTerminal = nil
+        model.newSession(); #expect(backend.started.count == 1)
     }
 }
