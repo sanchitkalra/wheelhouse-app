@@ -15,8 +15,9 @@ struct HooksSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            BeaconMark(size: 36)
             Text("Set up Claude Code hooks").font(Fonts.uiMedium).foregroundStyle(t.text.color)
-            Text("Add this to ~/.claude/settings.json (or a project's .claude/settings.json). Helm never edits it for you.")
+            Text("Add this to ~/.claude/settings.json to install it globally (any editor or orchestrator can then pick these sessions up), or to a project's .claude/settings.json. Helm never edits it for you.")
                 .font(Fonts.ui).foregroundStyle(t.secondary.color).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 Text(snippet).font(Fonts.mono).foregroundStyle(t.text.color).textSelection(.enabled)

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="178" height="178" viewBox="0 0 178 178" role="img" aria-labelledby="title description">
+  <title id="title">Helm Beacon</title>
+  <desc id="description">A violet compass needle, two open rings, and a heading diamond on a charcoal tile.</desc>
+  <defs>
+    <linearGradient id="tile" x2=".85" y2="1">
+      <stop stop-color="#343043"/>
+      <stop offset="1" stop-color="#17181c"/>
+    </linearGradient>
+    <linearGradient id="violet" x1=".15" y1="0" x2=".87" y2="1">
+      <stop stop-color="#e0d6ff"/>
+      <stop offset="1" stop-color="#987cf8"/>
+    </linearGradient>
+    <rect id="base" x="1" y="1" width="176" height="176" rx="39" fill="url(#tile)" stroke="#51495f" stroke-width="1.2"/>
+  </defs>
+  <use xlink:href="#base"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M103 42a49 49 0 1 0 33 33" stroke="#665585" stroke-width="6"/>
+    <path d="M93 58a31 31 0 1 0 27 27" stroke="#ad95ee" stroke-width="6"/>
+  </g>
+  <path d="m107 71-10 24-26 12 12-25Z" fill="url(#violet)"/>
+  <path d="m130 33 12 12-12 12-12-12Z" fill="#eee7ff"/>
+</svg>
