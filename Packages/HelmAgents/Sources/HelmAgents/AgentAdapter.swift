@@ -23,6 +23,8 @@ public protocol AgentAdapter: Sendable {
     /// Whether this agent has a bypass-permissions start (e.g. Claude `--dangerously-skip-permissions`).
     var supportsBypass: Bool { get }
     func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec
+    /// `prompt` is the session's first input where the agent accepts one as an argument; adapters that cannot ignore it.
+    func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode, prompt: String?) -> LaunchSpec
     func resumeCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec?
     /// JSON text for the user to paste; Helm never installs it.
     func hookSnippet(helmHookPath: String) -> String
@@ -39,6 +41,9 @@ public extension AgentAdapter {
     func sessionTitle(for s: Session) -> String? { nil }
     var supportsBypass: Bool { false }
     func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec { launchCommand(for: s, helmEnv: helmEnv) }
+    func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode, prompt: String?) -> LaunchSpec {
+        launchCommand(for: s, helmEnv: helmEnv, mode: mode)
+    }
 }
 
 public enum AgentRegistry {

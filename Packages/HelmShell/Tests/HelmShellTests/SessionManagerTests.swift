@@ -105,9 +105,103 @@ struct SessionManagerTests {
     @Test func closeEndsRowAndKills() throws {
         let m = manager()
         let id = try #require(m.newSession(projectId: "p", agent: .other))
+        try store.recordEvent(sessionId: id, kind: "working", payloadJSON: nil, at: 100)   // it got a prompt: not empty
         m.close(sessionId: id)
         #expect(m.sessions[id] == nil && backend.released == [id])
         #expect(try store.session(id: id)?.endedAt == 100)
+    }
+
+    @Test func closeOfRenamedSessionEndsInsteadOfDeleting() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .other))
+        try store.recordEvent(sessionId: id, kind: "sessionStarted", payloadJSON: nil, at: 100)
+        try store.setSessionTitle(id: id, "Refactor the parser")
+        m.close(sessionId: id)
+        #expect(try store.session(id: id)?.endedAt == 100)
+    }
+
+    @Test func closeOfSessionWithNoEventsEndsItBecauseHooksNeverProvedItEmpty() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .other))
+        #expect(try !store.isEmptySession(id: id))
+        m.close(sessionId: id)
+        #expect(try store.session(id: id)?.endedAt == 100)
+    }
+
+    @Test func closeOfEmptySessionDeletesItAndKills() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .other))
+        try store.recordEvent(sessionId: id, kind: "sessionStarted", payloadJSON: nil, at: 100)   // hooks worked, no prompt
+        #expect(try store.isEmptySession(id: id))
+        m.close(sessionId: id)
+        #expect(try store.session(id: id) == nil)          // deleted, no end row
+        #expect(m.sessions[id] == nil && backend.released == [id] && m.running.isEmpty)
+    }
+
+    @Test func closeOfEmptyDetachedOpenSessionAlsoDeletes() throws {
+        try store.insert(Session(id: "o", projectId: "p", title: "Claude Code 1", cwd: "/", state: .idle, startedAt: 5))
+        try store.recordEvent(sessionId: "o", kind: "sessionStarted", payloadJSON: nil, at: 6)
+        let m = manager(); m.start(projectIds: ["p"])
+        m.close(sessionId: "o")
+        #expect(try store.session(id: "o") == nil && m.sessions["o"] == nil)
+    }
+
+    @Test func removeKillsDeletesAndDropsBookkeeping() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .claude, mode: .bypassPermissions))
+        try store.recordEvent(sessionId: id, kind: "working", payloadJSON: nil, at: 100)   // history exists: remove still deletes it
+        try store.addTodo(text: "keep", projectId: "p", id: "t", now: 1)
+        #expect(m.bypass.contains(id))
+        m.remove(sessionId: id)
+        #expect(try store.session(id: id) == nil)
+        #expect(m.sessions[id] == nil && !m.bypass.contains(id) && !m.hooksMissing.contains(id) && m.running.isEmpty)
+        #expect(backend.released == [id])
+        #expect(try store.todos(projectId: "p").map(\.id) == ["t"])
+        m.remove(sessionId: id)   // already gone: no crash
+    }
+
+    /// Bulk clear from the manager skips tabs this run still shows, even when they are ended + empty.
+    @Test func clearEmptySkipsSessionsStillInTheManager() throws {
+        for (id, ended) in [("gone", 2), ("tab", nil)] as [(String, Int?)] {
+            try store.insert(Session(id: id, projectId: "p", title: "Claude Code 1", cwd: "/", startedAt: 1, endedAt: ended))
+            try store.recordEvent(sessionId: id, kind: "sessionStarted", payloadJSON: nil, at: 1)
+        }
+        let m = manager()
+        m.start(projectIds: ["p"])                                   // "tab" is open: the manager tracks it
+        try store.endSession(id: "tab", state: .idle, at: 2)         // ended behind the manager's back, still shown as a tab
+        #expect(m.clearEmpty(projectId: "p") == 1)
+        #expect(try store.session(id: "gone") == nil && store.session(id: "tab") != nil)
+    }
+
+    @Test func removeDeletesChildSessionRowsToo() throws {
+        let m = manager()
+        let parent = try #require(m.newSession(projectId: "p", agent: .other))
+        try store.insert(Session(id: "kid", projectId: "p", title: "sub", cwd: "/", parentSessionId: parent, startedAt: 5))
+        m.remove(sessionId: parent)
+        #expect(try store.session(id: parent) == nil && store.session(id: "kid") == nil)
+        #expect(backend.released == [parent] && m.running.isEmpty)
+    }
+
+    @Test func removeEndedSessionNeverRunning() throws {
+        try store.insert(Session(id: "old", projectId: "p", title: "Done thing", cwd: "/", startedAt: 1, endedAt: 2))
+        let m = manager(); m.start(projectIds: ["p"])
+        m.remove(sessionId: "old")
+        #expect(try store.session(id: "old") == nil && backend.released.isEmpty)
+    }
+
+    /// The rename fix: the title poll re-reads rows each tick, so an agentSessionId that only reached the store (written by helmd)
+    /// after the manager cached the row still gets the transcript's /rename title.
+    @Test func titlePollPicksUpAgentIdWrittenOnlyToTheStore() async throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .claude))
+        #expect(m.sessions[id]?.agentSessionId == nil)
+        try store.setAgentSessionId(id: id, "abc")     // helmd wrote it; the manager's cache does not know
+        let dir = claudeHome.appendingPathComponent("projects/-code-repo")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{"type":"custom-title","customTitle":"Parser rewrite"}"#.utf8).write(to: dir.appendingPathComponent("abc.jsonl"))
+        await m.refreshTitles()
+        #expect(try store.session(id: id)?.title == "Parser rewrite")
+        #expect(m.sessions[id]?.title == "Parser rewrite")
     }
 
     @Test func hookBannerAfterGraceUnlessEventSeen() async throws {

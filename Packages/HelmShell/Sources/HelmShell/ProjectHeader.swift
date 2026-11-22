@@ -76,10 +76,13 @@ struct ProjectHeader: View {
                     .buttonStyle(.plain).keyboardShortcut(.defaultAction).help("Resume project  ↩").accessibilityLabel("Resume project")
             } else {
                 newSession.disabled(blocked).help(hint ?? "New session  ⌘T")
-                let none = o.resumeTargetId == nil
-                Button(action: actions.onResumeLast) { HelmButtonLabel("Resume last", hint: "↩", primary: true) }
-                    .buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(blocked || none)
-                    .help(hint ?? (none ? "No sessions yet" : "Resume last session  ↩")).accessibilityLabel("Resume last")
+                if o.resumeTargetId != nil {   // nothing to resume: the empty state says how to start
+                    Button(action: actions.onResumeLast) { HelmButtonLabel("Resume last", hint: "↩", primary: true) }
+                        .buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(blocked)
+                        .help(hint ?? "Resume last session  ↩").accessibilityLabel("Resume last")
+                }
+                Button(action: actions.onArchive) { HelmButtonLabel("Archive", systemImage: "archivebox", hint: "⌃⌘A") }
+                    .buttonStyle(.plain).help("Archive project  ⌃⌘A").accessibilityLabel("Archive project")
             }
         }
     }

@@ -29,6 +29,10 @@ struct ProjectActions {
     var onDeleteWorktree: @MainActor (_ deleteBranch: Bool) -> Void = { _ in }
     var onAddTodo: @MainActor (String) -> Void = { _ in }
     var onToggleTodo: @MainActor (String) -> Void = { _ in }
+    // M4b: session removal
+    var onRemoveSession: @MainActor (String) -> Void = { _ in }
+    var onClearEmptySessions: @MainActor () -> Void = {}
+    var emptySessionCount: @MainActor () -> Int = { 0 }   // asked on demand: one query per session
 }
 
 extension ShellModel {
@@ -57,6 +61,9 @@ extension ShellModel {
         a.onDeleteWorktree = { b in Task { await self.deleteWorktree(deleteBranch: b) } }
         a.onAddTodo = { self.addTodo(text: $0, linkToShown: true) }
         a.onToggleTodo = { self.toggleTodo($0) }
+        a.onRemoveSession = { self.removeSession($0) }
+        a.onClearEmptySessions = { self.clearEmptySessions() }
+        a.emptySessionCount = { self.emptySessionCount() }
         return a
     }
 }

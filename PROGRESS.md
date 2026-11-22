@@ -34,3 +34,10 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 
 ## Open questions
 - None (§13 defaults confirmed by user: "do everything yourself").
+
+## M4b — review round (user decisions 2026-11-22) — built, awaiting review
+- Spec: docs/contracts/m4b.md. New-project flow is Repo → Name → Worktree with searchable, keyboard-navigable card rows; linked worktrees fold into their main repo (the old bug: picking one resolved to a different path so no row looked selected). Start-as-project from a todo (hover ▶ / right-click / ⌘↩), optional first-prompt session (off by default, bypass never preselected).
+- Sessions: remove with confirmation; empty sessions (hooks proven by a `sessionStarted` event, exact default title, no `working` event) auto-discard on close — check+delete is one transaction; "Clear empty sessions…" never touches tabs shown this run. Reviewer-found data-loss risks fixed.
+- Todos: full text wraps, project chip (default selected project, changeable), "→ project". Archive: header button, sidebar right-click, ⌃⌘A, any live project; ArchiveView overlay (search, ↑↓/↩, resume). Picker: ⌘↩ = bypass. "Resume last" hidden when nothing to resume. Rename poll re-reads rows each tick.
+- App icon fixed (earlier set was blank: the padded wrapper used an external image ref); beacon shows in the Dock.
+- Tests: HelmCore 193, HelmShell 165, HelmAgents 31, HelmIPC 43, HelmUI 7.

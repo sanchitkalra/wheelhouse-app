@@ -6,6 +6,7 @@ import HelmUI
 struct ProjectTimeline: View {
     @Environment(\.helmTheme) private var t
     let data: ProjectViewData, actions: ProjectActions, blocked: Bool
+    @State private var pendingRemove: Session?
     static let perRow = 3
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -22,6 +23,11 @@ struct ProjectTimeline: View {
             }
         }
         .padding(.horizontal, 32).padding(.vertical, 20)
+        .alert(pendingRemove.map { "Remove “\($0.title)”?" } ?? "Remove session?", isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }),
+               presenting: pendingRemove) { s in
+            Button("Remove", role: .destructive) { actions.onRemoveSession(s.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("This deletes its history, including any sub-sessions, and closes its terminal if it is running.") }
     }
 
     private func cluster(_ sessions: [Session]) -> some View {
@@ -44,18 +50,38 @@ struct ProjectTimeline: View {
     static func chunks(_ s: [Session]) -> [[Session]] { stride(from: 0, to: s.count, by: perRow).map { Array(s[$0..<min($0 + perRow, s.count)]) } }
 
     @ViewBuilder private func card(_ s: Session) -> some View {
-        let c = SessionCard(session: s, glyph: ProjectFormat.glyph(for: s, run: data.runStates[s.id]), now: data.now)
-        if data.isArchived { c }   // archived: cards are not clickable
-        else {
-            Button { actions.onOpenSession(s.id) } label: { c }.buttonStyle(.plain).disabled(blocked)
-                .accessibilityAddTraits(.isButton)
+        TimelineCard(session: s, glyph: ProjectFormat.glyph(for: s, run: data.runStates[s.id]), now: data.now,
+                     openable: !data.isArchived && !blocked, onOpen: { actions.onOpenSession(s.id) }, onRemove: { pendingRemove = s })
+    }
+}
+
+/// Card + hover ✕ (replaces the duration, so nothing shifts) + right-click "Remove session…"; removal always asks first.
+struct TimelineCard: View {
+    @Environment(\.helmTheme) private var t
+    @State private var hover = false
+    let session: Session, glyph: SessionState, now: Int, openable: Bool, onOpen: () -> Void, onRemove: () -> Void
+    var body: some View {
+        let c = SessionCard(session: session, glyph: glyph, now: now, hideDuration: hover)
+        ZStack(alignment: .topTrailing) {
+            if openable { Button(action: onOpen) { c }.buttonStyle(.plain).accessibilityAddTraits(.isButton) } else { c }   // archived: not clickable
+            if hover {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark").font(Fonts.icon(10, weight: .semibold)).foregroundStyle(t.secondary.color).frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.top, 8).padding(.trailing, 8)
+                .help("Remove session…").accessibilityLabel("Remove session \(session.title)")
+            }
         }
+        .onHover { hover = $0 }
+        .contextMenu { Button("Remove session…", role: .destructive, action: onRemove) }
+        .accessibilityAction(named: "Remove session", onRemove)
     }
 }
 
 struct SessionCard: View {
     @Environment(\.helmTheme) private var t
     let session: Session, glyph: SessionState, now: Int
+    var hideDuration = false
     var body: some View {
         let dur = ProjectFormat.duration(start: session.startedAt, end: session.endedAt, now: now)
         let summary = ProjectFormat.summary(for: session)
@@ -65,7 +91,7 @@ struct SessionCard: View {
                 Text(session.title).font(Fonts.uiMedium).foregroundStyle(t.text.color).lineLimit(1)
                 StateGlyph(glyph)
                 Spacer(minLength: 4)
-                Text(dur).font(Fonts.mono(11)).foregroundStyle(t.muted.color)
+                Text(dur).font(Fonts.mono(11)).foregroundStyle(t.muted.color).opacity(hideDuration ? 0 : 1)
             }
             Text(summary).font(Fonts.ui).foregroundStyle(t.secondary.color).lineLimit(2).multilineTextAlignment(.leading)
         }

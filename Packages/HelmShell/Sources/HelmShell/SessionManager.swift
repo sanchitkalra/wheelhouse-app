@@ -88,16 +88,22 @@ public final class SessionManager {
     }
     /// The agent's own name (/rename) wins. The transcript search runs off the main actor; only the result is applied here.
     func refreshTitles() async {
-        let jobs = running.compactMap { id in sessions[id].flatMap { s in adapter(s.agent).map { (s, $0) } } }
-        guard !jobs.isEmpty else { return }
+        // Re-read rows first: helmd writes agent_session_id in another process, so the cached copy may lack it.
+        let fresh = running.compactMap { id in (try? store.session(id: id)) ?? nil }
+        for s in fresh where sessions[s.id] != nil { sessions[s.id]?.agentSessionId = s.agentSessionId }
+        let jobs = fresh.compactMap { s in adapter(s.agent).map { (s, $0) } }
+        let withId = fresh.filter { $0.agentSessionId?.isEmpty == false }.count
+        guard !jobs.isEmpty else { return }   // nothing running: nothing to log
         let found = await Task.detached(priority: .utility) { jobs.compactMap { s, a in a.sessionTitle(for: s).map { (s.id, $0) } } }.value
+        var changed = 0
         for (id, t) in found where sessions[id] != nil && sessions[id]?.title != t {
-            try? store.setSessionTitle(id: id, t); sessions[id]?.title = t
+            try? store.setSessionTitle(id: id, t); sessions[id]?.title = t; changed += 1
         }
+        log.notice("title poll: running=\(self.running.count) withId=\(withId) changed=\(changed)")
     }
 
     @discardableResult
-    public func newSession(projectId: String, agent: AgentID, mode: LaunchMode = .normal) -> String? {
+    public func newSession(projectId: String, agent: AgentID, mode: LaunchMode = .normal, prompt: String? = nil) -> String? {
         guard adapter(agent) != nil else { return nil }
         do {
             guard let p = try store.project(id: projectId), let r = try store.repo(id: p.repoId) else { return nil }
@@ -107,7 +113,7 @@ public final class SessionManager {
             try store.insert(s)
             sessions[s.id] = s
             if mode == .bypassPermissions { bypass.insert(s.id) }   // this run only: a resume starts with normal prompts
-            launch(s) { $0.launchCommand(for: s, helmEnv: env(s), mode: mode) }
+            launch(s) { $0.launchCommand(for: s, helmEnv: env(s), mode: mode, prompt: prompt) }
             return s.id
         } catch { log.error("newSession failed: \(error.localizedDescription, privacy: .public)"); return nil }
     }
@@ -126,8 +132,24 @@ public final class SessionManager {
     /// Closes the tab: kills a running process and ends the row (an already-ended row keeps its end state).
     public func close(sessionId id: String) {
         if running.remove(id) != nil { backend.release(id: id) }
-        if let s = sessions[id], s.endedAt == nil { try? store.endSession(id: id, state: .idle, at: now()) }
+        if (try? store.deleteSessionIfEmpty(id: id)) == true { /* hooks worked, never got a prompt: discarded atomically */ }
+        else if let s = sessions[id], s.endedAt == nil { try? store.endSession(id: id, state: .idle, at: now()) }
         sessions[id] = nil; hooksMissing.remove(id); bypass.remove(id)
+    }
+
+    /// Hard delete (after UI confirmation): kills the terminal, removes the row, its events, approvals and children.
+    public func remove(sessionId id: String) {
+        let tree = (try? store.descendantSessionIds(of: id)) ?? [id]
+        for t in tree where running.remove(t) != nil { backend.release(id: t) }   // children's terminals too
+        do { try store.deleteSession(id: id) } catch { log.error("remove failed: \(error.localizedDescription, privacy: .public)") }
+        for child in sessions.values.filter({ $0.parentSessionId == id }).map(\.id) { sessions[child] = nil; running.remove(child); bypass.remove(child); hooksMissing.remove(child) }
+        sessions[id] = nil; hooksMissing.remove(id); bypass.remove(id)
+    }
+
+    /// "Clear empty sessions": ended, never prompted, and not a tab this run still shows.
+    @discardableResult public func clearEmpty(projectId: String?) -> Int {
+        let n = (try? store.clearEmptySessions(projectId: projectId, excluding: Set(sessions.keys))) ?? 0
+        refresh(); return n
     }
 
     /// ⇧⌘T: brings back the project's most recently closed session.

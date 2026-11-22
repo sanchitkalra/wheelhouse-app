@@ -10,24 +10,32 @@ struct NewProjectContractTests {
         e.model.newProject()
         return try #require(e.model.newProjectSheet)
     }
+    /// The view calls loadChoices() on appear; tests that look at the repo cards do the same.
+    func loadedSheet(_ e: ShellEnv) async throws -> NewProjectModel {
+        let s = try sheet(e); await s.loadChoices(); return s
+    }
+    /// Repo (preselected) -> Name -> Worktree.
+    func toName(_ s: NewProjectModel) async { _ = await s.advance() }
     func toWorktree(_ s: NewProjectModel, name: String = "Bio-KYC retry flow") async {
+        _ = await s.advance()
         s.name = name
-        _ = await s.advance(); _ = await s.advance()
+        _ = await s.advance()
     }
 
-    @Test func stepsAdvanceNameRepoWorktree() async throws {
+    @Test func stepsAdvanceRepoNameWorktree() async throws {
         let e = try ShellEnv(); let s = try sheet(e)
-        #expect(s.step == .name)
+        #expect(s.step == .repo && s.canAdvance)          // the shown project's repo is preselected
+        #expect(await s.advance() == nil && s.step == .name)
         s.name = "Bio-KYC retry flow"
-        #expect(await s.advance() == nil && s.step == .repo)
         #expect(await s.advance() == nil && s.step == .worktree)
-        s.back(); #expect(s.step == .repo)
         s.back(); #expect(s.step == .name)
-        s.back(); #expect(s.step == .name)   // no step before name
+        s.back(); #expect(s.step == .repo)
+        s.back(); #expect(s.step == .repo)                // no step before repo
     }
 
     @Test func blankNameBlocksAdvanceWithCopy() async throws {
         let e = try ShellEnv(); let s = try sheet(e)
+        await toName(s)
         #expect(!s.canAdvance)
         s.name = "   "
         #expect(!s.canAdvance)
@@ -37,6 +45,7 @@ struct NewProjectContractTests {
 
     @Test func nameLengthBoundary() async throws {
         let e = try ShellEnv(); let s = try sheet(e)
+        await toName(s)
         s.name = String(repeating: "a", count: 80)
         #expect(s.canAdvance && s.nameError == nil)
         s.name = String(repeating: "a", count: 81)
@@ -97,7 +106,8 @@ struct NewProjectContractTests {
     }
 
     @Test func chooseFolderKnownRepoSelectsExisting() async throws {
-        let e = try ShellEnv(); let s = try sheet(e)
+        let e = try ShellEnv(); let s = try await loadedSheet(e)
+        #expect(s.repoChoices.count == 2)
         e.picker.url = URL(fileURLWithPath: "/code/web")
         await s.chooseFolder()
         #expect(s.repo?.path == "/code/web" && s.knownRepos.count == 2)
@@ -105,7 +115,7 @@ struct NewProjectContractTests {
     }
 
     @Test func chooseFolderNewRepoIsNotWrittenUntilCreate() async throws {
-        let e = try ShellEnv(); let s = try sheet(e)
+        let e = try ShellEnv(); let s = try await loadedSheet(e)
         e.git.repos["/code/new"] = RepoInfo(path: "/code/new", name: "new", currentBranch: "main", defaultBranch: "main")
         e.picker.url = URL(fileURLWithPath: "/code/new")
         await s.chooseFolder()
@@ -132,7 +142,6 @@ struct NewProjectContractTests {
 
     @Test func repoStepGitFailureStaysOnStepWithTypedError() async throws {
         let e = try ShellEnv(); let s = try sheet(e)
-        s.name = "X"; _ = await s.advance()
         e.git.failNext = .repoMissing(path: "/code/pay")
         #expect(await s.advance() == nil && s.step == .repo)
         #expect(s.repoError?.message == "/code/pay doesn't exist anymore.")

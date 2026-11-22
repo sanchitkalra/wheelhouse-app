@@ -137,15 +137,21 @@ struct TodoActionsContractTests {
         #expect(e.model.snapshot.todos.isEmpty && e.model.snapshot.openTodoCount == 0)
     }
 
-    @Test func todoRowsAreAlways26pt() throws {
+    @Test func singleLineTodosStay26ptAndLongOnesWrapAndGrow() throws {
         let now = 1_800_000_000
+        let long = "Done one with a very long text that must stay fully visible and wrap onto several lines instead of truncating with an ellipsis at the edge"
         let open = Todo(id: "a", repoId: "r1", text: "Open one", createdAt: now - 100)
-        let done = Todo(id: "b", repoId: "r1", text: "Done one with a very long text that must stay on a single line and truncate nicely", createdAt: now - 100, doneAt: now - 10)
-        for (t, editing) in [(open, false), (done, false), (open, true)] {
-            let v = TodoRowView(t, repoName: "pay", now: now, isEditing: editing, linkTitle: "Link to One").helmTheme().frame(width: 320)
-            let h = NSHostingView(rootView: v)
-            #expect(h.fittingSize.height == 26)
+        let doneShort = Todo(id: "b", repoId: "r1", text: "Done one", createdAt: now - 100, doneAt: now - 10)
+        let linked = Todo(id: "c", repoId: "r1", projectId: "p1", text: "Linked", createdAt: now - 100)
+        func height(_ t: Todo, editing: Bool = false) -> CGFloat {
+            let v = TodoRowView(t, repoName: "pay", projectName: t.projectId == nil ? nil : "One", now: now, isEditing: editing, linkTitle: "Link to One").helmTheme().frame(width: 320)
+            return NSHostingView(rootView: v).fittingSize.height
         }
+        for t in [open, doneShort, linked] { #expect(height(t) == 26, "\(t.text)") }
+        let wrapped = Todo(id: "d", repoId: "r1", text: long, createdAt: now - 100)
+        let wrappedDone = Todo(id: "e", repoId: "r1", text: long, createdAt: now - 100, doneAt: now - 10)
+        #expect(height(wrapped) > 26 && height(wrappedDone) > 26)
+        #expect(height(wrapped) > height(Todo(id: "f", repoId: "r1", text: String(long.prefix(60)), createdAt: now - 100)))
         #expect(Metrics.row == 26)
     }
 

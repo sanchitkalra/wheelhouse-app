@@ -2,7 +2,7 @@ import SwiftUI
 import HelmCore
 import HelmUI
 
-/// ⌘N: name, repo, worktree. 480 wide, fixed height so steps never shift the layout.
+/// ⌘N: repo, name, worktree. 480 wide, fixed height so steps never shift the layout.
 struct NewProjectSheet: View {
     @Environment(\.helmTheme) private var t
     @Bindable var model: NewProjectModel
@@ -19,8 +19,8 @@ struct NewProjectSheet: View {
             .padding(.bottom, 16)
             Group {
                 switch model.step {
-                case .name: NameStep(model: model, submit: next)
                 case .repo: RepoStep(model: model)
+                case .name: NameStep(model: model, submit: next)
                 case .worktree: WorktreeStep(model: model)
                 }
             }
@@ -34,11 +34,11 @@ struct NewProjectSheet: View {
         HStack(spacing: 8) {
             Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).buttonStyle(SheetButtonStyle())
             Spacer()
-            if model.step != .name { Button("Back") { model.back() }.buttonStyle(SheetButtonStyle()).help("Previous step") }
+            if model.step != .repo { Button("Back") { model.back() }.buttonStyle(SheetButtonStyle()).help("Previous step") }
             Button { next() } label: {
                 Text(model.step == .worktree ? "Create project ↩" : "Next ↩")
             }
-            .keyboardShortcut(.defaultAction).buttonStyle(SheetButtonStyle(primary: true)).disabled(!model.canAdvance)
+            .keyboardShortcut(model.step == .worktree ? .defaultAction : nil).buttonStyle(SheetButtonStyle(primary: true))   // the repo/name steps submit from their own field.disabled(!model.canAdvance)
             .accessibilityLabel(model.step == .worktree ? "Create project" : "Next")
         }
     }
@@ -58,36 +58,9 @@ private struct NameStep: View {
                 .focused($focused).onSubmit(submit).accessibilityLabel("Project name")
             if let e = model.nameError { FieldError(e) }
             Text("branch \(model.derivedBranch)").font(Fonts.mono(11)).foregroundStyle(t.muted.color).lineLimit(1)
+            if model.firstPrompt != nil { StartSessionOptions(model: model).padding(.top, 8) }
         }
         .onAppear { focused = true }
-    }
-}
-
-private struct RepoStep: View {
-    @Environment(\.helmTheme) private var t
-    @Bindable var model: NewProjectModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Repository").font(Fonts.uiSmall).foregroundStyle(t.secondary.color)
-            VStack(spacing: 0) {
-                ForEach(model.repoChoices, id: \.path) { r in
-                    let on = model.repo?.path == r.path
-                    Button { Task { await model.choose(path: r.path) } } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: on ? "largecircle.fill.circle" : "circle").font(Fonts.icon(12)).foregroundStyle((on ? t.accent : t.muted).color)
-                            Text(r.name).font(Fonts.ui).foregroundStyle(t.text.color)
-                            Text(ProjectFormat.tilde(r.path)).font(Fonts.mono(11)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.head)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 8).frame(height: Metrics.row + 4).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("\(r.name), \(r.path)").accessibilityAddTraits(on ? .isSelected : [])
-                }
-                ActionRow("Choose folder…", systemImage: "folder") { Task { await model.chooseFolder() } }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(4).background(FieldBackground())
-            if let e = model.repoError { FieldError(e.message) }
-        }
     }
 }
 

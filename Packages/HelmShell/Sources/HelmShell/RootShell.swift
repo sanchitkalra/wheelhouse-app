@@ -33,6 +33,7 @@ public struct RootShell: View {
                         PaneDivider(model: model, width: $model.layout.sidebarWidth, range: ShellLayout.sidebarRange, grows: 1, label: "Sidebar width")
                     }
                     CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActions).frame(minWidth: 320, maxWidth: .infinity)
+                        .overlay { if model.archiveViewOpen { ArchiveView(model: model).accessibilityAddTraits(.isModal) } }   // covers the tabs; CenterView (docks, terminals) stays alive underneath
                     if model.readerVisible {
                         if model.readerFocused { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
                         else { PaneDivider(model: model, width: $model.layout.readerWidth, range: ShellLayout.readerRange, grows: -1, label: "Reader width") }

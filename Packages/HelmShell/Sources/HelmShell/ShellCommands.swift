@@ -23,6 +23,8 @@ public struct ShellCommands: Commands {
             Button("Set up hooks…") { model.hooksSheetOpen = true }
         }
         CommandMenu("Go") {
+            Button("Archive Project") { model.archiveSelectedProject() }.keyboardShortcut("a", modifiers: [.control, .command])
+                .disabled(model.selectedProjectID == nil || model.viewedArchivedID != nil)
             Button("Command Bar") { model.openCommandBar() }.keyboardShortcut("k", modifiers: .command)
             Button("Next Needs-You") { model.jumpToNextNeedsYou() }.keyboardShortcut("u", modifiers: .command)
             Button("Switch Agent / Terminal") { model.toggleFocus() }.keyboardShortcut("`", modifiers: .command)

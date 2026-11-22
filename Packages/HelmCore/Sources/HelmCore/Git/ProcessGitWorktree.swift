@@ -62,7 +62,8 @@ public final class ProcessGitWorktree: GitWorktree {
             if def == nil { for b in ["main", "master"] where try await branchExists(root, b) { def = b; break } }
             if def == nil { def = current }
         }
-        return RepoInfo(path: root, name: URL(fileURLWithPath: root).lastPathComponent, currentBranch: current, defaultBranch: def)
+        return RepoInfo(path: root, name: URL(fileURLWithPath: root).lastPathComponent, currentBranch: current, defaultBranch: def,
+                        worktreeCount: wt.entries.count, requestedPath: path)
     }
 
     public func listBranches(repoPath: String) async throws -> [String] {

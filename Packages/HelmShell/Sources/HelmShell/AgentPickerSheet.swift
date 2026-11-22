@@ -4,7 +4,7 @@ import HelmAgents
 import HelmUI
 
 /// New-session picker: installed agents, each startable normally or in bypass-permissions mode.
-/// Keys: ↑↓ choose · ↩ start · ⌥↩ start in bypass · 1–9 start that agent · esc cancel.
+/// Keys: ↑↓ choose · ↩ start · ⌘↩ start in bypass · 1–9 start that agent · esc cancel.
 struct AgentPickerSheet: View {
     @Environment(\.helmTheme) private var t
     let agents: [PickerAgent], looking: Bool, project: String?
@@ -28,7 +28,7 @@ struct AgentPickerSheet: View {
             }
             Rectangle().fill(t.border.color).frame(height: Metrics.hairline)
             HStack(spacing: 12) {
-                hint("↑↓", "choose"); hint("↩", "start"); hint("⌥↩", "bypass permissions"); hint("esc", "cancel")
+                hint("↑↓", "choose"); hint("↩", "start"); hint("⌘↩", "bypass permissions"); hint("esc", "cancel")
                 Spacer()
             }.padding(.horizontal, 16).frame(height: 30)
         }
@@ -36,7 +36,7 @@ struct AgentPickerSheet: View {
         .focusable().focused($focused).focusEffectDisabled().onAppear { focused = true }
         .onKeyPress(.upArrow) { sel = max(0, sel - 1); return .handled }
         .onKeyPress(.downArrow) { sel = min(max(agents.count - 1, 0), sel + 1); return .handled }
-        .onKeyPress(keys: [.return]) { p in choose(sel, bypass: p.modifiers.contains(.option)); return .handled }
+        .onKeyPress(keys: [.return]) { p in choose(sel, bypass: p.modifiers.contains(.command)); return .handled }
         .onKeyPress(.escape) { onCancel(); return .handled }
         .onKeyPress(characters: .decimalDigits) { p in
             guard let n = Int(p.characters), (1...9).contains(n), n <= agents.count else { return .ignored }
@@ -66,8 +66,8 @@ struct AgentPickerSheet: View {
                         .font(Fonts.ui).foregroundStyle(t.error.color).padding(.horizontal, 8).frame(height: 24)
                         .overlay(RoundedRectangle(cornerRadius: Metrics.radiusButton).stroke(t.error.color.opacity(0.5), lineWidth: Metrics.hairline))
                 }
-                .buttonStyle(.plain).help("\(a.name) with permissions bypassed. \(a.bypassNote).  ⌥↩")
-                .accessibilityLabel("Start \(a.name) with bypass permissions. \(a.bypassNote)")
+                .buttonStyle(.plain).help("\(a.name) with permissions bypassed. \(a.bypassNote).  ⌘↩")
+                .accessibilityLabel("Start \(a.name) with bypass permissions. \(a.bypassNote). Shortcut command return")
             }
             Button { choose(i, bypass: false) } label: {
                 Text("Start").font(Fonts.ui).foregroundStyle(t.text.color).padding(.horizontal, 10).frame(height: 24)

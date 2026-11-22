@@ -40,9 +40,9 @@ struct SidebarView: View {
                 RepoHeaderView(name: g.repo.name, liveCount: g.live.count, isExpanded: expanded(g.id))
                 if !model.collapsedRepos.contains(g.id) {
                     ForEach(g.live) { r in
-                        ProjectRowView(r, isSelected: r.id == model.selectedProjectID, now: model.now) { model.select(projectID: r.id) }
+                        ProjectRowView(r, isSelected: r.id == model.selectedProjectID, now: model.now, onArchive: { model.archiveProject(id: r.id) }) { model.select(projectID: r.id) }
                     }
-                    ArchiveRowWithPopover(model: model, repoId: g.id, count: g.archivedCount)
+                    ArchiveRow(count: g.archivedCount) { model.openArchiveView(repoID: g.id) }
                 }
             }
         }

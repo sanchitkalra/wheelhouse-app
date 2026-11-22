@@ -81,6 +81,7 @@ struct ProjectModelContractTests {
     @Test func archiveWithOpenSessionsNeedsConfirmationThenClosesTerminals() async throws {
         let e = try ShellEnv()
         let id = try #require(e.manager.newSession(projectId: "p1", agent: .other))
+        try e.store.recordEvent(sessionId: id, kind: "working", payloadJSON: nil, at: e.t0 + 500)   // it got a prompt: archive ENDS it
         #expect(e.manager.running.contains(id))
         e.model.archiveShownProject(confirmed: false)
         #expect(e.model.archiveConfirm == ArchiveConfirm(projectID: "p1", name: "One", openCount: 1))
@@ -90,6 +91,22 @@ struct ProjectModelContractTests {
         #expect(try e.project("p1").status == .archived)
         #expect(e.backend.released.contains(id) && e.manager.running.isEmpty)
         #expect(try e.store.session(id: id)?.endedAt != nil)
+    }
+
+    /// Empty sessions are deleted on close, so archiving a project whose only open session never got a prompt leaves no row behind.
+    @Test func archiveDeletesEmptyOpenSessionsAndEndsPromptedOnes() throws {
+        let e = try ShellEnv()
+        let empty = try #require(e.manager.newSession(projectId: "p1", agent: .other))
+        try e.store.recordEvent(sessionId: empty, kind: "sessionStarted", payloadJSON: nil, at: e.t0 + 500)   // hooks worked, no prompt
+        let prompted = try #require(e.manager.newSession(projectId: "p1", agent: .other))
+        try e.store.recordEvent(sessionId: prompted, kind: "working", payloadJSON: nil, at: e.t0 + 500)
+        e.model.archiveShownProject(confirmed: false)
+        #expect(e.model.archiveConfirm?.openCount == 2)
+        e.model.archiveShownProject(confirmed: true)
+        #expect(try e.project("p1").status == .archived)
+        #expect(e.manager.running.isEmpty && e.backend.released.contains(empty) && e.backend.released.contains(prompted))
+        #expect(try e.store.session(id: empty) == nil)
+        #expect(try e.store.session(id: prompted)?.endedAt != nil)
     }
 
     @Test func archiveWithoutOpenSessionsDoesNotAsk() throws {

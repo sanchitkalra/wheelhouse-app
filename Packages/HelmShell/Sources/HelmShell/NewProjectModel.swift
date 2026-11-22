@@ -1,16 +1,26 @@
 import SwiftUI
 import Observation
 import HelmCore
+import HelmAgents
 
-/// State machine of the New project sheet: name, repo, worktree. Git work goes through the service/git protocol only.
+/// State machine of the New project sheet: repo, name, worktree. Git work goes through the service/git protocol only.
 @MainActor @Observable
 public final class NewProjectModel: Identifiable {
-    public enum Step: Int, Sendable { case name, repo, worktree }
-    public var step: Step = .name
+    public enum Step: Int, Sendable { case repo, name, worktree }
+    public var step: Step = .repo
     public var name = "" { didSet { nameError = Self.nameProblem(name) } }
     public var knownRepos: [Repo]
     public var repo: RepoInfo?
-    public private(set) var picked: RepoInfo?           // a folder chosen this session that is not a known repo yet
+    public private(set) var repoChoices: [RepoChoice] = []   // main checkouts only; linked worktrees fold into their repo
+    public private(set) var isLoadingChoices = true
+    public var repoQuery = "" { didSet { highlighted = 0 } }
+    public var highlighted = 0                           // index into filteredChoices; == count is the "Choose folder…" row
+    public let prefill: NewProjectPrefill?
+    // Optional "start a session with this todo" (off by default; nothing starts without it).
+    public var startWithTodo = false
+    public var agent: AgentID?
+    public var bypass = false
+    public var availableAgents: [PickerAgent] = []
     public var branches: [String] = []
     public var baseBranch: String?
     public private(set) var conflicts: [GitWorktreeError] = []
@@ -25,10 +35,17 @@ public final class NewProjectModel: Identifiable {
     @ObservationIgnored private let git: any GitWorktree
     @ObservationIgnored private let picker: (any FolderPicking)?
 
-    init(service: ProjectService, git: any GitWorktree, picker: (any FolderPicking)?, knownRepos: [Repo], preselect: Repo?) {
-        self.service = service; self.git = git; self.picker = picker; self.knownRepos = knownRepos
-        repo = preselect.map { RepoInfo(path: $0.path, name: $0.name) }   // refined by inspectRepo when leaving the repo step
+    init(service: ProjectService, git: any GitWorktree, picker: (any FolderPicking)?, knownRepos: [Repo], preselect: Repo?, prefill: NewProjectPrefill? = nil) {
+        self.prefill = prefill; self.service = service; self.git = git; self.picker = picker; self.knownRepos = knownRepos
+        repo = preselect.map { RepoInfo(path: $0.path, name: $0.name) }   // resolved to the main checkout by loadChoices()
+        if let n = prefill?.name { name = n; nameError = Self.nameProblem(n) }
     }
+    /// The session to start after create: only when the checkbox is ticked and an agent is chosen.
+    public var startSession: (agent: AgentID, mode: LaunchMode)? {
+        guard startWithTodo, let a = agent else { return nil }
+        return (a, bypass && availableAgents.first { $0.id == a }?.supportsBypass == true ? .bypassPermissions : .normal)
+    }
+    public var firstPrompt: String? { prefill?.firstPrompt }
 
     // MARK: derived defaults (used until the user edits the field)
     public var derivedBranch: String { WorktreeNaming.branch(forName: name) }
@@ -41,19 +58,17 @@ public final class NewProjectModel: Identifiable {
     }
     public var canAdvance: Bool {
         switch step {
-        case .name: let n = name.trimmingCharacters(in: .whitespacesAndNewlines).count; return (1...80).contains(n)
         case .repo: return repo != nil
+        case .name: let n = name.trimmingCharacters(in: .whitespacesAndNewlines).count; return (1...80).contains(n)
         case .worktree: return conflicts.isEmpty && !isBusy
         }
     }
 
     // MARK: navigation
     public func advance() async -> Project? {
+        guard !isBusy else { return nil }   // a second ↩ while a step is still working must not skip ahead or create twice
         error = nil; failure = nil
         switch step {
-        case .name:
-            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { nameError = "Give the project a name."; return nil }
-            if nameError == nil { step = .repo }
         case .repo:
             guard let r = repo else { return nil }
             isBusy = true; defer { isBusy = false }
@@ -62,9 +77,11 @@ public final class NewProjectModel: Identifiable {
                 repo = info; repoError = nil
                 branches = (try? await git.listBranches(repoPath: info.path)) ?? []
                 baseBranch = info.defaultBranch
-                step = .worktree
+                step = .name
             } catch { repoError = error as? GitWorktreeError ?? .gitFailed(stderr: error.localizedDescription); return nil }
-            await refreshPreflight()
+        case .name:
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { nameError = "Give the project a name."; return nil }
+            if nameError == nil { isBusy = true; defer { isBusy = false }; step = .worktree; await refreshPreflight() }
         case .worktree:
             guard canAdvance else { return nil }
             return await create()
@@ -90,22 +107,50 @@ public final class NewProjectModel: Identifiable {
     }
 
     // MARK: repo step
+    /// Resolves the known repos to main checkouts (async git), keeps a prefilled/preselected repo selected.
+    public func loadChoices() async {
+        isLoadingChoices = true
+        repoChoices = await service.repoChoices(known: knownRepos)
+        isLoadingChoices = false
+        if let r = repo { if let info = try? await git.inspectRepo(at: r.path) { select(info) } else { repo = nil } }   // a vanished preselection is dropped quietly
+        highlighted = selectedIndex ?? 0
+    }
+    public var filteredChoices: [RepoChoice] {
+        let q = repoQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return repoChoices }
+        return repoChoices.filter { $0.name.lowercased().contains(q) || $0.path.lowercased().contains(q) }
+    }
+    public var selectedIndex: Int? { repo.flatMap { r in filteredChoices.firstIndex { $0.path == r.path } } }
+    public func isSelected(_ c: RepoChoice) -> Bool { repo?.path == c.path }
+    /// ↑↓: clamps; the row after the last card is "Choose folder…".
+    public func moveHighlight(_ delta: Int) { highlighted = min(max(highlighted + delta, 0), filteredChoices.count) }
+    /// ↩ in the repo step: a card selects it and advances; the folder row opens the picker.
+    public func chooseHighlighted() async {
+        let list = filteredChoices
+        guard list.indices.contains(highlighted) else {
+            if list.isEmpty && !repoQuery.isEmpty { return }   // typed a filter with no hits: ↩ must not open the folder picker
+            await chooseFolder(); return
+        }
+        await choose(path: list[highlighted].path)
+        if repoError == nil { _ = await advance() }
+    }
     public func choose(known: Repo) async { await choose(path: known.path) }
+    /// Resolves through git so a linked worktree selects its main repo's card (never a different path).
     func choose(path: String) async {
-        do { repo = try await git.inspectRepo(at: path); repoError = nil }
+        do { select(try await git.inspectRepo(at: path)) }
         catch { repoError = error as? GitWorktreeError ?? .gitFailed(stderr: error.localizedDescription) }
     }
     public func chooseFolder() async {
         guard let url = await picker?.pickFolder(message: "Choose a Git repository") else { return }
-        do {
-            let info = try await git.inspectRepo(at: url.path)
-            repoError = nil; repo = info
-            if !knownRepos.contains(where: { $0.path == info.path }) { picked = info }   // known: the existing row is selected
-        } catch { repoError = error as? GitWorktreeError ?? .gitFailed(stderr: error.localizedDescription) }
+        await choose(path: url.path)
     }
-    /// Radio-list rows: known repos, then a freshly picked one.
-    public var repoChoices: [RepoInfo] {
-        knownRepos.map { RepoInfo(path: $0.path, name: $0.name) } + (picked.map { [$0] } ?? [])
+    private func select(_ info: RepoInfo) {
+        repo = info; repoError = nil
+        if !repoChoices.contains(where: { $0.path == info.path }) {   // a folder that is not a known repo: add a card, written only at create
+            repoChoices.insert(RepoChoice(id: info.path, path: info.path, name: info.name, currentBranch: info.currentBranch, worktreeCount: info.worktreeCount), at: 0)
+        }
+        repoQuery = ""
+        if let i = selectedIndex { highlighted = i }
     }
 
     // MARK: worktree step

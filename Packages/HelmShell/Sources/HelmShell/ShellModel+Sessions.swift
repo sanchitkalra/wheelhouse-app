@@ -66,6 +66,7 @@ extension ShellModel {
 
     /// ⌘W: closes the focused dock shell, else the selected session tab (never the window or the app).
     public func closeCurrent() {
+        if archiveViewOpen { closeArchiveView(); return }   // ⌘W closes the overlay, never a session hidden beneath it
         if dockHasFocus { sendDock(.close) } else { closeSession(center.selected) }
     }
     /// ⇧⌘T: reopen the project's most recently closed session.

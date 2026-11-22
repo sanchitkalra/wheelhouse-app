@@ -5,12 +5,15 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
     private let lock = NSLock()
     private var _repos: [String: RepoInfo] = [:], _branches: [String: [String]] = [:]
     private var _existingPaths: Set<String> = [], _statuses: [String: WorktreeStatus] = [:]
+    private var _linked: [String: String] = [:]
     private var _failNext: GitWorktreeError?, _calls: [String] = []
 
     public var repos: [String: RepoInfo] { get { sync { _repos } } set { sync { _repos = newValue } } }
     public var branches: [String: [String]] { get { sync { _branches } } set { sync { _branches = newValue } } }
     public var existingPaths: Set<String> { get { sync { _existingPaths } } set { sync { _existingPaths = newValue } } }
     public var statuses: [String: WorktreeStatus] { get { sync { _statuses } } set { sync { _statuses = newValue } } }
+    /// Linked worktree path -> its main checkout path (a key of `repos`). inspectRepo resolves these to the main repo.
+    public var linkedWorktrees: [String: String] { get { sync { _linked } } set { sync { _linked = newValue } } }
     public var failNext: GitWorktreeError? { get { sync { _failNext } } set { sync { _failNext = newValue } } }
     public var calls: [String] { sync { _calls } }
     public init() {}
@@ -20,7 +23,9 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
 
     public func inspectRepo(at path: String) async throws -> RepoInfo {
         if let e = takeFailure() { throw e }
-        guard let r = repos[path] else { throw GitWorktreeError.notAGitRepo(path: path) }
+        guard var r = repos[linkedWorktrees[path] ?? path] else { throw GitWorktreeError.notAGitRepo(path: path) }
+        r.requestedPath = path
+        r.worktreeCount = max(r.worktreeCount, 1 + linkedWorktrees.values.filter { $0 == r.path }.count)
         return r
     }
     public func listBranches(repoPath: String) async throws -> [String] {

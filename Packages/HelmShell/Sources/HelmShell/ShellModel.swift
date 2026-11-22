@@ -97,6 +97,8 @@ public final class ShellModel {
     public var inspection: ProjectInspection?
     public var pullRequests: PullRequestResult?         // nil = loading
     public var archiveConfirm: ArchiveConfirm?
+    public var archiveViewOpen = false                  // M4b: ArchiveView covers the centre area (ShellModel+Archive.swift)
+    public var archiveScopeRepoID: String?              // repo whose group the Archive view highlights first
     public var projectError: String?                    // typed failure shown inside the health banner
     public var defaultBranchName: String?               // for "Recreate from <default>"
     public var readerDocPath: String?
@@ -134,10 +136,11 @@ public final class ShellModel {
         if !readerVisible { setReader(open: true); layout.readerFocus = true } else { layout.readerFocus.toggle() }
     }
     func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
-    public func select(tab: CenterTab) { center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false }; focusSelectedTerminal() }
+    public func select(tab: CenterTab) { closeArchiveView(); center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false }; focusSelectedTerminal() }
 
     // MARK: selection / data
     public func select(projectID: String) {
+        closeArchiveView()
         viewedArchivedID = nil
         selectedProjectID = projectID
         if let g = snapshot.groups.first(where: { $0.live.contains { $0.id == projectID } }) { collapsedRepos.remove(g.id) }

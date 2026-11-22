@@ -56,15 +56,22 @@ extension ShellModel {
     }
 
     // MARK: new project
-    public func newProject() {
-        lastCommand = "newProject"
+    public func newProject() { lastCommand = "newProject"; openNewProjectSheet(prefill: nil, repoPath: nil) }
+    func openNewProjectSheet(prefill: NewProjectPrefill?, repoPath: String?) {
         guard newProjectSheet == nil, let svc = projectService, let git else { return }
         let repos = Array(((try? store?.repos()) ?? []).reversed())   // most recent first
-        newProjectSheet = NewProjectModel(service: svc, git: git, picker: folderPicker, knownRepos: repos, preselect: shownProject?.repo ?? repos.first)
+        let pre = repoPath.map { p in repos.first { $0.path == p } ?? Repo(id: "", name: URL(fileURLWithPath: p).lastPathComponent, path: p, createdAt: 0) }
+        let m = NewProjectModel(service: svc, git: git, picker: folderPicker, knownRepos: repos, preselect: pre ?? shownProject?.repo ?? repos.first, prefill: prefill)
+        m.availableAgents = pickerAgents; m.agent = pickerAgents.first?.id
+        newProjectSheet = m
     }
     func finishNewProject(_ p: Project) {
+        let sheet = newProjectSheet
         newProjectSheet = nil
         refresh(); select(projectID: p.id); select(tab: .project)
+        guard let sheet else { return }
+        if let tid = sheet.prefill?.todoID { try? store?.setTodoProject(id: tid, projectId: p.id); refresh() }   // linked, stays open
+        if let s = sheet.startSession { startSession(agent: s.agent, mode: s.mode, prompt: sheet.firstPrompt) }
     }
 
     // MARK: sessions from the project view
@@ -79,25 +86,7 @@ extension ShellModel {
     }
 
     // MARK: archive / resume
-    public func archiveShownProject(confirmed: Bool) {
-        guard viewedArchivedID == nil, let shown = shownProject, let store, let svc = projectService else { return }
-        let id = confirmed ? (archiveConfirm?.projectID ?? shown.project.id) : shown.project.id   // the project that was confirmed, not whatever is shown now
-        let open = (try? store.openSessions(projectId: id)) ?? []
-        if !open.isEmpty && !confirmed { archiveConfirm = ArchiveConfirm(projectID: id, name: shown.project.name, openCount: open.count); return }
-        archiveConfirm = nil
-        let next = neighbor(of: id)
-        do { try svc.archive(projectId: id) } catch { projectError = Self.message(error); return }   // sessions stay open if archiving fails
-        for s in open { manager?.close(sessionId: s.id) }
-        refresh()
-        if let next { select(projectID: next) } else { selectedProjectID = nil }
-    }
-    /// Same repo first (the row below, else above), else the first live project anywhere.
-    func neighbor(of id: String) -> String? {
-        let others = snapshot.groups.flatMap(\.live).filter { $0.id != id }
-        guard let g = snapshot.groups.first(where: { $0.live.contains { $0.id == id } }), let i = g.live.firstIndex(where: { $0.id == id }) else { return others.first?.id }
-        let same = g.live.filter { $0.id != id }
-        return same.indices.contains(i) ? same[i].id : (same.last?.id ?? others.first?.id)
-    }
+    // archiveShownProject / archiveProject / neighbor(of:): ShellModel+Archive.swift
     public func viewArchived(_ id: String) { viewedArchivedID = id; select(tab: .project) }
 
     public func resumeProject(id: String) async {

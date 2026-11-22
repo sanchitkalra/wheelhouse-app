@@ -5,8 +5,12 @@ public struct RepoInfo: Equatable, Sendable {
     public var name: String
     public var currentBranch: String?  // nil = detached
     public var defaultBranch: String?  // nil if empty repo
-    public init(path: String, name: String, currentBranch: String? = nil, defaultBranch: String? = nil) {
+    public var worktreeCount: Int = 1  // linked worktrees + the main one
+    public var requestedPath: String?  // the path asked for; differs from `path` when it was a linked worktree
+    public init(path: String, name: String, currentBranch: String? = nil, defaultBranch: String? = nil,
+                worktreeCount: Int = 1, requestedPath: String? = nil) {
         self.path = path; self.name = name; self.currentBranch = currentBranch; self.defaultBranch = defaultBranch
+        self.worktreeCount = worktreeCount; self.requestedPath = requestedPath
     }
 }
 
