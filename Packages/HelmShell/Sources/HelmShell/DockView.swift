@@ -26,7 +26,7 @@ struct DockState: Equatable {
 struct DockHeader: View {
     @Environment(\.helmTheme) private var t
     @Binding var dock: DockState
-    let open: Bool, path: String?, onToggle: () -> Void, onNewShell: () -> Void
+    let open: Bool, path: String?, onToggle: () -> Void, onNewShell: () -> Void, onCloseShell: (String) -> Void
     static let height: CGFloat = 28
     var body: some View {
         HStack(spacing: 0) {
@@ -38,10 +38,11 @@ struct DockHeader: View {
                             if on { Image(systemName: "terminal").font(Fonts.icon(11)) }
                             Text(tab.title).font(Fonts.mono(12))
                         }
-                        .foregroundStyle((on ? t.text : t.muted).color).padding(.horizontal, 12).frame(height: Self.height)
+                        .foregroundStyle((on ? t.text : t.muted).color).padding(.leading, 12).padding(.trailing, 28).frame(height: Self.height)
                         .background(on ? t.terminal.color : .clear)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Shell \(tab.title)").accessibilityAddTraits(on ? .isSelected : [])
+                    .overlay(alignment: .trailing) { CloseButton(label: "Close shell") { onCloseShell(tab.id) }.padding(.trailing, 6) }
                 }
                 Button(action: onNewShell) {
                     Image(systemName: "plus").font(Fonts.icon(11)).foregroundStyle(t.muted.color).frame(width: 28, height: Self.height)
@@ -67,7 +68,8 @@ struct DockView: View {
     let open: Bool, path: String?, fixtureContent: Bool, actions: CenterActions, onToggle: () -> Void
     var body: some View {
         VStack(spacing: 0) {
-            DockHeader(dock: $dock, open: open, path: path, onToggle: onToggle, onNewShell: actions.onNewShell)
+            DockHeader(dock: $dock, open: open, path: path, onToggle: onToggle, onNewShell: actions.onNewShell,
+                       onCloseShell: { id in dock.close(id); actions.onCloseShell(id); if dock.selected == nil { actions.onDockEmpty() } })
             if open {
                 Rectangle().fill(t.border.color).frame(height: Metrics.hairline)
                 Group {

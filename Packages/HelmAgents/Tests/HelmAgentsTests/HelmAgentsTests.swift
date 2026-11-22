@@ -57,7 +57,7 @@ private let sess = Session(id: "s1", projectId: "p", title: "t", cwd: "/w", star
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let dir = home.appendingPathComponent("projects/-w-p")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let a = ClaudeCodeAdapter(environment: ["HELM_CLAUDE_HOME": home.path])
+    let a: any AgentAdapter = ClaudeCodeAdapter(environment: ["HELM_CLAUDE_HOME": home.path])   // via the protocol, as the app calls it
     let s = Session(id: "h1", projectId: "p", title: "Claude Code 1", agentSessionId: "abc", cwd: "/w/p", startedAt: 0)
     #expect(!a.canResume(s) && a.sessionTitle(for: s) == nil)
     try """

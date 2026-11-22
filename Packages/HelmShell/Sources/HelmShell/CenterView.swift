@@ -118,14 +118,18 @@ struct CenterView: View {
 
     private func tab<C: View>(_ id: CenterTab, label: String, @ViewBuilder _ content: () -> C) -> some View {
         let on = model.center.selected == id
+        let closable = id != .project
         return Button { model.select(tab: id) } label: {
             HStack(spacing: 7) { content() }
                 .foregroundStyle((on ? t.text : t.secondary).color).lineLimit(1)
-                .padding(.horizontal, 12).frame(height: Metrics.tabs)
+                .padding(.leading, 12).padding(.trailing, closable ? 28 : 12).frame(height: Metrics.tabs)
                 .background(on ? t.terminal.color : .clear)
                 .overlay(alignment: .trailing) { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
+        .overlay(alignment: .trailing) {
+            if closable { CloseButton(label: "Close tab") { actions.onCloseTab(id); model.center.closeTab(id) }.padding(.trailing, 8) }
+        }
         .contextMenu { if id != .project { Button("Close tab") { actions.onCloseTab(id); model.center.closeTab(id) } } }
     }
 }

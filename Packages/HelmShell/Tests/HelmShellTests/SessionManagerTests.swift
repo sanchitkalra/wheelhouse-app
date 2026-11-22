@@ -22,6 +22,7 @@ import HelmTerminal
 @MainActor
 struct SessionManagerTests {
     let store: HelmStore, backend = FakeBackend()
+    let claudeHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var n = 0
     init() throws {
         store = try HelmStore(path: nil)
@@ -32,7 +33,7 @@ struct SessionManagerTests {
     func manager(grace: Duration = .seconds(60)) -> SessionManager {
         var i = 0
         return SessionManager(store: store, backend: backend, socketPath: "/tmp/h.sock",
-                              adapter: { ($0 == .claude ? ClaudeCodeAdapter(environment: [:]) : FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/h/fake-agent"])) as AgentAdapter },
+                              adapter: { ($0 == .claude ? ClaudeCodeAdapter(environment: ["HELM_CLAUDE_HOME": claudeHome.path]) : FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/h/fake-agent"])) as AgentAdapter },
                               now: { 100 }, newID: { i += 1; return "s\(i)" }, hookGrace: grace)
     }
 
@@ -73,6 +74,12 @@ struct SessionManagerTests {
         let c = try #require(m.newSession(projectId: "p", agent: .claude))
         try store.setAgentSessionId(id: c, "abc")
         backend.exits[c]?(0)
+        m.resume(sessionId: c)   // no transcript on disk (nothing was ever sent): a fresh launch, not "No conversation found"
+        #expect(backend.started.last?.launch.command == "claude")
+        backend.exits[c]?(0)
+        let dir = claudeHome.appendingPathComponent("projects/-code-repo")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("abc.jsonl"))
         m.resume(sessionId: c)
         #expect(backend.started.last?.launch.command == "claude --resume abc")
         #expect(try store.session(id: c)?.endedAt == nil)

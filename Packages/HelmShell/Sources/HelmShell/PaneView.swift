@@ -26,6 +26,7 @@ struct CenterActions {
     var onNewShell: () -> Void = {}
     var onCloseShell: (String) -> Void = { _ in }
     var focusShell: @MainActor (String) -> Void = { _ in }
+    var onDockEmpty: @MainActor () -> Void = {}   // last shell closed: focus returns to the agent
 }
 
 /// 26px label above a pane: agent chip, title, branch / `subagent`, state, shortcut hint.

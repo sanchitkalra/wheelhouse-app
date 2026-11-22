@@ -21,12 +21,15 @@ public protocol AgentAdapter: Sendable {
     /// JSON text for the user to paste; Helm never installs it.
     func hookSnippet(helmHookPath: String) -> String
     func parse(event: Data) throws -> AgentEvent?
+    /// Whether `resumeCommand` can actually restore the conversation (e.g. a transcript exists).
+    func canResume(_ s: Session) -> Bool
+    /// The agent's own name for the session (e.g. from `/rename`), if it keeps one.
+    func sessionTitle(for s: Session) -> String?
 }
 
 public extension AgentAdapter {
-    /// Whether `resumeCommand` can actually restore the conversation (e.g. a transcript exists). Default: yes.
+    /// Defaults (these are protocol requirements, so conformers' own versions win through `any AgentAdapter`).
     func canResume(_ s: Session) -> Bool { true }
-    /// The agent's own name for the session (e.g. from `/rename`), if it keeps one. Default: none.
     func sessionTitle(for s: Session) -> String? { nil }
 }
 

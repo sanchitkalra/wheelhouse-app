@@ -90,6 +90,7 @@ extension ShellModel {
         a.onNewSession = { agent in self.startSession(agent: agent) }
         a.onResume = { id in self.resumeSession(id) }
         a.onCloseTab = { tab in self.closeSession(tab) }
+        a.onDockEmpty = { self.focusSelectedTerminal() }
         a.onCloseShell = { shell in m.backend.release(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
         a.focusShell = { shell in m.backend.focus(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
         return a
