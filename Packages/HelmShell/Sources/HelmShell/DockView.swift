@@ -39,7 +39,7 @@ struct DockHeader: View {
                     Button { dock.selected = tab.id } label: {
                         HStack(spacing: 6) {
                             if on { Image(systemName: "terminal").font(Fonts.icon(11)) }
-                            Text(tab.title).font(Fonts.mono(12))
+                            Text(tab.title).font(Fonts.ui)
                         }
                         .foregroundStyle((on ? t.text : t.muted).color).padding(.leading, 12).padding(.trailing, 28).frame(height: Self.height)
                         .background(on ? t.terminal.color : .clear)
@@ -54,9 +54,10 @@ struct DockHeader: View {
             } else {
                 Image(systemName: "terminal").font(Fonts.icon(11)).foregroundStyle(t.muted.color).padding(.horizontal, 12)
                 Text("Terminal").font(Fonts.ui).foregroundStyle(t.secondary.color)
+                if let path { Text(path).font(Fonts.mono(11)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.head) }
             }
             Spacer(minLength: 0)
-            if let path { Text(path).font(Fonts.mono(11)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.head).padding(.trailing, 8) }
+            if open, let path { Text(path).font(Fonts.mono(11)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.head).padding(.trailing, 8) }
             Button(action: onToggle) { KeyHint("⌘J").padding(.trailing, 12) }
                 .buttonStyle(.plain).help("Toggle terminal dock  ⌘J").accessibilityLabel(open ? "Close terminal dock" : "Open terminal dock")
         }

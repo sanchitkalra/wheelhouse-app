@@ -13,7 +13,18 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - `make test` green (HelmCore 27, IPC 16, HelmUI 7, HelmShell 9, …); Debug + Release build; `make snapshots` → artifacts/snapshots, compared to frames 1 and 7 (docs/decisions/m2-polish.md).
 - Not verified by hand: window drag/traffic-light inset, clicking through Debug menu and shortcuts in the running app.
 
-## Next: M3 Live sessions
+## M3 Live sessions — done (user-verified by hand over several rounds)
+- Sessions: ⌘T/`+` start Claude (or fake-agent) in the project cwd; tabs, ⌘\ split, ⌘J dock with shell tabs, Resume (`claude --resume`, fresh start when no transcript), Not-running placeholders after relaunch, ✕ on every tab.
+- Live state: bundled `helmd` (supervised, orphan-safe) + `helm-hook` → SQLite → sidebar/strip/status bar. `idle_prompt` no longer counts as "waiting". Titles follow the agent's own name (/rename) via a cached, off-main transcript poll.
+- Shortcuts follow focus (first responder): dock focused → ⌘T new shell, ⌘1–9 shell n, ⌘W close shell, ⇧⌘T reopen shell; agent focused → agent equivalents. ⌘J moves focus into/out of the dock; ⌘` toggles agent/dock. Shift+Return = newline. All app shortcuts are menu key equivalents, so they beat a focused terminal.
+- Real-Claude acceptance (haiku, `-p`): 3 parallel sessions idle→working→done/waiting; non-allowlisted command never offers approve; allowlisted → approve → Claude runs it; timeout → native prompt (fail open).
+- Reviewed (reviewer pass) and fixed: main-thread transcript scan, hard-coded terminal colours (now from tokens, re-themed on appearance change), daemon never auto-approves unknown sessions, env strip by prefix, helmd quit deadline, a11y labels. Polish vs frame 2: docs/decisions/m3-polish.md.
+- Beacon logo (Codex) installed as the app icon + in the hooks sheet. Out-of-scope-for-M3 but shipped.
+- Decisions: docs/decisions/m3-exit-codes.md, m3-helper-signing.md (ad-hoc re-sign of embedded helpers; NOT release signing — needs user OK).
+- Known gaps: no exit codes from Ghostty on macOS, no IME, status bar has no model/tokens/cost, dock tabs are shared across projects (fix in M4), no AppKit-level test of `performKeyEquivalent` with a real terminal (needs an XCUITest target, M5), light-mode terminal untested by eye.
+- Hooks: users install globally (~/.claude/settings.json) via the sheet; Helm never writes ~/.claude. Dev runs use HELM_CLAUDE_EXTRA_ARGS="--settings <file>".
+
+## M4 Projects & git — in progress
 
 ## Open questions
 - None (§13 defaults confirmed by user: "do everything yourself").

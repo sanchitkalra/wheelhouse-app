@@ -43,7 +43,7 @@ struct SplitView: View {
     }
     private func pane(_ i: Int, _ tab: CenterTab) -> some View {
         var session: PaneSession? { if case .session(let id) = tab { sessions.first { $0.id == id } } else { nil } }
-        let number = layout.tabs.firstIndex(of: tab).map { "⌘\($0 + 1)" }
+        let number: String? = layout.isSplit ? "⌘\(i + 1)" : nil   // design: hint = pane number, not tab index
         return PaneView(tab: tab, session: session, hint: number, focused: layout.focusedPane == i, showsHeader: layout.isSplit,
                         fixtureContent: fixtureContent, actions: actions)
             .simultaneousGesture(TapGesture().onEnded { layout.focusPane(i) })
