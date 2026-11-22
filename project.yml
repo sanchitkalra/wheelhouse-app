@@ -18,7 +18,12 @@ targets:
       - name: Embed helpers
         script: |
           mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
-          cp "${BUILT_PRODUCTS_DIR}/helmd" "${BUILT_PRODUCTS_DIR}/helm-hook" "${BUILT_PRODUCTS_DIR}/fake-agent" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/"
+          # rm first: overwriting a signed binary in place leaves a stale cached signature and the kernel kills it at launch
+          for h in helmd helm-hook fake-agent; do
+            rm -f "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
+            cp "${BUILT_PRODUCTS_DIR}/$h" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
+            codesign --force --sign - "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
+          done
         inputFiles: []
         outputFiles: []
     dependencies:
