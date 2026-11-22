@@ -1,0 +1,21 @@
+import AppKit
+
+/// Keeps terminal views alive across tab switches / layout changes, one per id.
+@MainActor
+public final class TerminalHost {
+    private var views: [String: TerminalSurfaceView] = [:]
+    public init() {}
+
+    /// Existing view for `id`, else a new one built from `launch()`.
+    public func surface(for id: String, launch: () -> TerminalLaunch) -> TerminalSurfaceView {
+        if let v = views[id] { return v }
+        let v = TerminalSurfaceView(launch())
+        views[id] = v
+        return v
+    }
+    public func existing(_ id: String) -> TerminalSurfaceView? { views[id] }
+    /// Drops the view (frees the surface and kills its child).
+    public func release(_ id: String) { views[id] = nil }
+    /// Re-themes every terminal (appearance change).
+    public func apply(theme: TerminalTheme) { GhosttyRuntime.shared.update(theme: theme) }
+}

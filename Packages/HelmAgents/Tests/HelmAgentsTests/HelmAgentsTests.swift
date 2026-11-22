@@ -28,3 +28,27 @@ private func parse(_ name: String) throws -> AgentEvent? { try ClaudeCodeAdapter
     #expect(throws: AgentParseError.missingEventName) { try parse("no-event-name") }
     #expect(throws: AgentParseError.malformedJSON) { try ClaudeCodeAdapter().parse(event: Data("nope".utf8)) }
 }
+
+import HelmCore
+private let sess = Session(id: "s1", projectId: "p", title: "t", cwd: "/w", startedAt: 0)
+
+@Test func launchResumeSnippet() throws {
+    let a = ClaudeCodeAdapter(environment: ["HELM_CLAUDE_EXTRA_ARGS": "--settings /x/y.json"])
+    let env = ["HELM_SESSION_ID": "s1"]
+    #expect(a.launchCommand(for: sess, helmEnv: env) == LaunchSpec(argv: ["claude", "--settings", "/x/y.json"], env: env, cwd: "/w"))
+    #expect(a.resumeCommand(for: sess, helmEnv: env) == nil)
+    var r = sess; r.agentSessionId = "abc"
+    #expect(a.resumeCommand(for: r, helmEnv: env)?.argv.prefix(3) == ["claude", "--resume", "abc"])
+    let obj = try #require(JSONSerialization.jsonObject(with: Data(a.hookSnippet(helmHookPath: "/a b/helm-hook").utf8)) as? [String: Any])
+    let hooks = try #require(obj["hooks"] as? [String: [[String: Any]]])
+    #expect(hooks.count == 6)
+    let h = try #require((hooks["PermissionRequest"]?[0]["hooks"] as? [[String: Any]])?[0])
+    #expect(h["timeout"] as? Int == 40 && h["command"] as? String == "/a b/helm-hook")
+}
+
+@Test func registryAndQuoting() {
+    #expect(AgentRegistry.adapter(for: .claude)?.id == .claude)
+    #expect(AgentRegistry.adapter(for: .codex) == nil)
+    let f = FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/t/fake-agent", "HELM_FAKE_SCRIPT": "/s/it's.jsonl"])
+    #expect(f.launchCommand(for: sess, helmEnv: [:]).commandLine == "/t/fake-agent '/s/it'\\''s.jsonl'")
+}

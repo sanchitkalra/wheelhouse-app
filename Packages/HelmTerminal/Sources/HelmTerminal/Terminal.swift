@@ -22,11 +22,29 @@ final class GhosttyRuntime {
     static let shared = GhosttyRuntime()
     var app: ghostty_app_t?
 
+    /// Set before the first terminal is created; later changes go through `update(theme:)`.
+    nonisolated(unsafe) static var theme = TerminalTheme()
+
+    /// Helm-owned config (never `~/.config/ghostty`): a temp file built from `theme`.
+    private static func makeConfig(_ theme: TerminalTheme) -> ghostty_config_t? {
+        guard let cfg = ghostty_config_new() else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("helm-ghostty-\(UUID().uuidString).conf")
+        if (try? theme.configText.write(to: url, atomically: true, encoding: .utf8)) != nil {
+            ghostty_config_load_file(cfg, url.path)
+            try? FileManager.default.removeItem(at: url)
+        }
+        ghostty_config_finalize(cfg)
+        return cfg
+    }
+    func update(theme: TerminalTheme) {
+        Self.theme = theme
+        guard let app, let cfg = Self.makeConfig(theme) else { return }
+        ghostty_app_update_config(app, cfg)
+    }
+
     private init() {
         _ = ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv)
-        guard let cfg = ghostty_config_new() else { return }
-        ghostty_config_load_default_files(cfg)
-        ghostty_config_finalize(cfg)
+        guard let cfg = Self.makeConfig(Self.theme) else { return }
         var rt = ghostty_runtime_config_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),
             supports_selection_clipboard: false,
@@ -34,7 +52,23 @@ final class GhosttyRuntime {
                 let me = Unmanaged<GhosttyRuntime>.fromOpaque(ud!).takeUnretainedValue()
                 DispatchQueue.main.async { if let a = me.app { ghostty_app_tick(a) } }
             },
-            action_cb: { _, _, _ in false },
+            action_cb: { _, target, action in
+                // Only per-surface actions; the view is the surface userdata. Return false = not handled.
+                guard target.tag == GHOSTTY_TARGET_SURFACE, let surf = target.target.surface,
+                      let ud = ghostty_surface_userdata(surf) else { return false }
+                let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
+                switch action.tag {
+                case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+                    let code = Int32(truncatingIfNeeded: action.action.child_exited.exit_code)
+                    DispatchQueue.main.async { v.reportChildExit(code) }
+                    return true
+                case GHOSTTY_ACTION_SET_TITLE:
+                    let t = String(cString: action.action.set_title.title)
+                    DispatchQueue.main.async { v.onTitle?(t) }
+                    return true
+                default: return false
+                }
+            },
             read_clipboard_cb: { ud, _, state, _, _, _ in
                 guard let ud else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
                 let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
@@ -55,7 +89,7 @@ final class GhosttyRuntime {
             close_surface_cb: { ud, _ in
                 guard let ud else { return }
                 let v = Unmanaged<TerminalSurfaceView>.fromOpaque(ud).takeUnretainedValue()
-                DispatchQueue.main.async { v.onExit?() }
+                DispatchQueue.main.async { v.reportChildExit(nil); v.onExit?() }
             })
         app = ghostty_app_new(&rt, cfg)
     }
@@ -64,6 +98,17 @@ final class GhosttyRuntime {
 public final class TerminalSurfaceView: NSView {
     var surface: ghostty_surface_t?
     public var onExit: (() -> Void)?
+    /// Exit code of the child when ghostty reports it (child-exited action); nil if it only reported the surface closing.
+    /// Fires once. ponytail: ghostty may skip the action for clean fast exits, then code is nil.
+    public var onChildExit: ((Int32?) -> Void)?
+    public var onTitle: ((String) -> Void)?
+    private var exitReported = false
+    func reportChildExit(_ code: Int32?) {
+        guard !exitReported else { return }
+        exitReported = true; onChildExit?(code)
+    }
+    /// Makes this terminal the key view (e.g. when its pane/tab is focused).
+    public func focusTerminal() { window?.makeFirstResponder(self) }
 
     public init(_ launch: TerminalLaunch) {
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))

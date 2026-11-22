@@ -19,6 +19,9 @@ public struct ShellCommands: Commands {
             Button("Command Bar") { model.openCommandBar() }.keyboardShortcut("k", modifiers: .command)
             Button("Next Needs-You") { model.jumpToNextNeedsYou() }.keyboardShortcut("u", modifiers: .command)
             Button("Split Center Pane") { model.splitCenter() }.keyboardShortcut("\\", modifiers: .command)
+            ForEach(1...9, id: \.self) { n in   // ⌘1–⌘9 = nth centre tab, Project first
+                Button("Tab \(n)") { model.selectTab(number: n) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command)
+            }
         }
     }
 }

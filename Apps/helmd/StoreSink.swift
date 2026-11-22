@@ -1,0 +1,29 @@
+import Foundation
+import HelmCore
+import HelmDaemon
+import HelmIPC
+
+/// HelmStore-backed persistence for helmd. Errors are logged to stderr, never fatal.
+struct StoreSink: SessionSink {
+    let store: HelmStore
+
+    private func run(_ what: String, _ f: () throws -> Void) {
+        do { try f() } catch { FileHandle.standardError.write(Data("helmd: \(what): \(error)\n".utf8)) }
+    }
+    func knows(session: String) -> Bool { ((try? store.session(id: session)) ?? nil) != nil }
+    func setState(session: String, state: HelmIPC.SessionState, reason: String?, at: Int) {
+        guard let s = HelmCore.SessionState(rawValue: state.rawValue) else { return }
+        run("setState") { try store.setSessionState(id: session, state: s, reason: reason, at: at) }
+    }
+    func recordEvent(session: String, kind: String, payloadJSON: String?, at: Int) {
+        run("recordEvent") { try store.recordEvent(sessionId: session, kind: kind, payloadJSON: payloadJSON, at: at) }
+    }
+    func setAgentSessionId(session: String, _ id: String) {
+        run("setAgentSessionId") { try store.setAgentSessionId(id: session, id) }
+    }
+    func setTitleIfDefault(session: String, _ title: String) {
+        guard let cur = (try? store.session(id: session)) ?? nil,
+              cur.title.hasPrefix("Claude Code") || cur.title.hasPrefix("Session ") else { return }
+        run("setTitle") { try store.setSessionTitle(id: session, title) }
+    }
+}

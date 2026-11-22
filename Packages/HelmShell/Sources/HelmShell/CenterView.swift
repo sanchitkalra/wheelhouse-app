@@ -2,44 +2,96 @@ import SwiftUI
 import HelmCore
 import HelmUI
 
+/// Centre area: tab strip, split panes, terminal dock. Data comes from `ShellModel` (or `sessions`), intents leave via `actions`.
 struct CenterView: View {
     @Environment(\.helmTheme) private var t
     @Bindable var model: ShellModel
     let fixtureContent: Bool
+    var sessions: [PaneSession]?
+    var actions = CenterActions()
+    @State private var dock: DockState
+
+    init(model: ShellModel, fixtureContent: Bool, sessions: [PaneSession]? = nil, actions: CenterActions = CenterActions()) {
+        self.model = model; self.fixtureContent = fixtureContent; self.sessions = sessions; self.actions = actions
+        _dock = State(initialValue: fixtureContent ? DockState(tabs: [DockTab(id: "zsh", title: "zsh"), DockTab(id: "gradle", title: "gradle")]) : DockState())
+    }
+
+    private var all: [PaneSession] {
+        var list = sessions ?? model.sessions.map(\.pane)
+        if fixtureContent {   // canvas sample: branch label + a subagent pane (never a tab)
+            if let i = list.firstIndex(where: { $0.id == "s1" }) { list[i].branch = "main" }
+            list.append(PaneSession(id: "sub1", agent: .claude, title: "Explore CUB error codes", state: .working, parentSessionId: "s1"))
+        }
+        return list
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             tabStrip
             GeometryReader { geo in
                 VStack(spacing: 0) {
-                    body(of: model.selectedTab).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    dock(height: geo.size.height * 0.3)
+                    SplitView(layout: $model.center, sessions: all, fixtureContent: fixtureContent, actions: actions)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DockView(dock: $dock, open: model.layout.dockOpen, path: dockPath, fixtureContent: fixtureContent, actions: shellActions,
+                             onToggle: { model.toggleDock() })
+                        .frame(height: model.layout.dockOpen ? geo.size.height * 0.3 : DockHeader.height)
                 }
             }
         }
         .background(t.terminal.color)
+        .onChange(of: model.center.selected) { _, new in if model.selectedTab != new { model.select(tab: new) } }
+        .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
+        .onAppear { if model.layout.dockOpen { ensureShell() } }
+    }
+
+    /// Dock cwd = the selected project's worktree (fixture: the canvas path).
+    private var dockPath: String? {
+        fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedProject?.row.project.worktreePath
+    }
+    private func ensureShell() { if !fixtureContent && dock.tabs.isEmpty { dock.add() } }
+    private var shellActions: CenterActions {
+        var a = actions
+        a.onNewShell = { dock.add(); actions.onNewShell() }
+        return a
     }
 
     private var tabStrip: some View {
         HStack(spacing: 0) {
             tab(.project, label: "Project") { Image(systemName: "square.stack.3d.up").font(Fonts.icon(11)); Text("Project") }
-            ForEach(model.sessions) { s in
+            ForEach(all.filter { !$0.isSubagent && model.center.tabs.contains(.session($0.id)) }) { s in
                 tab(.session(s.id), label: "\(s.agent.displayName) \(s.title), \(s.state.spokenLabel)") {
                     AgentChip(s.agent); Text(s.title); StateGlyph(s.state)
                 }
             }
-            Button { model.newSession() } label: {
-                HStack(spacing: 6) { Image(systemName: "plus").font(Fonts.icon(11)); KeyHint("⌘T") }
-                    .foregroundStyle(t.muted.color).padding(.horizontal, 12).frame(height: Metrics.tabs)
-            }
-            .buttonStyle(.plain).help("New session  ⌘T").accessibilityLabel("New session")
+            newSessionMenu
             Spacer(minLength: 0)
         }
         .frame(height: Metrics.tabs).background(t.chrome.color)
         .overlay(alignment: .bottom) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
     }
 
+    private var plusLabel: some View {
+        HStack(spacing: 6) { Image(systemName: "plus").font(Fonts.icon(11)); KeyHint("⌘T") }
+            .foregroundStyle(t.muted.color).padding(.horizontal, 12).frame(height: Metrics.tabs)
+    }
+
+    @ViewBuilder private var newSessionMenu: some View {
+        if fixtureContent { plusLabel }   // ImageRenderer cannot draw AppKit-backed Menu
+        else { menu }
+    }
+
+    private var menu: some View {
+        Menu {
+            ForEach(actions.agents, id: \.self) { a in
+                Button("New \(a.displayName) session") { (actions.onNewSession ?? { _ in model.newSession() })(a) }
+            }
+        } label: { plusLabel }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("New session  ⌘T").accessibilityLabel("New session")
+    }
+
     private func tab<C: View>(_ id: CenterTab, label: String, @ViewBuilder _ content: () -> C) -> some View {
-        let on = model.selectedTab == id
+        let on = model.center.selected == id
         return Button { model.select(tab: id) } label: {
             HStack(spacing: 7) { content() }
                 .foregroundStyle((on ? t.text : t.secondary).color).lineLimit(1)
@@ -48,43 +100,6 @@ struct CenterView: View {
                 .overlay(alignment: .trailing) { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    @ViewBuilder private func body(of tab: CenterTab) -> some View {
-        if fixtureContent { TranscriptFixture() }
-        else {   // terminal-coloured placeholder until M3 embeds HelmTerminal
-            Text(tab == .project ? "Project view (M4)" : "Terminal session (M3)")
-                .font(Fonts.mono).foregroundStyle(t.muted.color)
-        }
-    }
-
-    /// Fixture path for snapshots; live shows the selected project's real worktree, if any.
-    private var dockPath: String? {
-        fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedProject?.row.project.worktreePath
-    }
-
-    private func dock(height: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            if model.layout.dockOpen {
-                Text(fixtureContent ? "zsh" : "No terminal session").font(Fonts.mono).foregroundStyle(t.muted.color).padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(t.terminal.color)
-            }
-            Button { model.toggleDock() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "terminal").font(Fonts.icon(11))
-                    Text("Terminal").foregroundStyle(t.secondary.color)
-                    if let path = dockPath { Text(path).font(Fonts.mono(11)) }
-                    Spacer(minLength: 0)
-                    KeyHint("⌘J")
-                }
-                .font(Fonts.ui).foregroundStyle(t.muted.color).padding(.horizontal, 12).frame(height: Metrics.paneLabel + 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help("Toggle terminal dock  ⌘J").accessibilityLabel("Terminal dock")
-            .accessibilityValue(model.layout.dockOpen ? "open" : "closed")
-        }
-        .frame(height: model.layout.dockOpen ? height : Metrics.paneLabel + 2)
-        .background(t.chrome.color)
-        .overlay(alignment: .top) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
+        .contextMenu { if id != .project { Button("Close tab") { actions.onCloseTab(id); model.center.closeTab(id) } } }
     }
 }

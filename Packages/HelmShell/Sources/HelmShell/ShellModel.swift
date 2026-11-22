@@ -74,6 +74,7 @@ public final class ShellModel {
     public var isFullScreen = false                     // traffic lights are hidden in full screen; not persisted
     public private(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
+    public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var needsCursor = -1
@@ -84,7 +85,9 @@ public final class ShellModel {
                 now: Int = Int(Date().timeIntervalSince1970)) {
         self.defaults = defaults
         self.sessions = sessions
-        selectedTab = sessions.first.map { .session($0.id) } ?? .project
+        let first: CenterTab = sessions.first.map { .session($0.id) } ?? .project
+        selectedTab = first
+        center = CenterLayout(tabs: sessions.map { .session($0.id) }, panes: [first])
         self.snapshot = snapshot
         self.now = now
         if let d = defaults.data(forKey: Self.layoutKey), let l = try? JSONDecoder().decode(ShellLayout.self, from: d) { layout = l.clamped() } else { layout = ShellLayout() }
@@ -107,7 +110,7 @@ public final class ShellModel {
         if !readerVisible { setReader(open: true); layout.readerFocus = true } else { layout.readerFocus.toggle() }
     }
     private func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
-    public func select(tab: CenterTab) { selectedTab = tab; if tab == .project { projectReaderOpen = false } }
+    public func select(tab: CenterTab) { center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false } }
 
     // MARK: selection / data
     public func select(projectID: String) {
@@ -135,7 +138,7 @@ public final class ShellModel {
     public func newProject() { lastCommand = "newProject" }
     public func newSession() { lastCommand = "newSession" }
     public func openCommandBar() { lastCommand = "commandBar" }
-    public func splitCenter() { lastCommand = "split" }
+    public func splitCenter() { lastCommand = "split"; center.toggleSplit(); select(tab: center.selected) }
 
     // MARK: store
     /// Loads and then observes the store; changes refresh the UI.

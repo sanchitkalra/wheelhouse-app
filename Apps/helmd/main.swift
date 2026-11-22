@@ -1,8 +1,9 @@
 import Foundation
 import HelmIPC
 import HelmDaemon
+import HelmCore
 
-// helmd            run the daemon (env: HELM_SOCKET, HELM_LOG, HELM_ALLOWLIST, HELM_APPROVAL_TIMEOUT)
+// helmd            run the daemon (env: HELM_SOCKET, HELM_DB (persist to the app's SQLite; unset = memory only), HELM_LOG, HELM_ALLOWLIST, HELM_APPROVAL_TIMEOUT)
 // helmd --watch    print state changes and pending approvals
 // helmd --approve <id>
 let args = CommandLine.arguments.dropFirst()
@@ -28,7 +29,11 @@ case "--approve":
     c.send(Message(type: .approve, approvalId: id))
     c.close() // ponytail: no ack; --watch shows `resolved`
 case nil:
-    let d = Daemon(config: .fromEnv())
+    var sink: StoreSink?
+    if let db = ProcessInfo.processInfo.environment["HELM_DB"], !db.isEmpty {
+        do { sink = StoreSink(store: try HelmStore(path: db)) } catch { fail("helmd: cannot open HELM_DB: \(error)") }
+    }
+    let d = Daemon(config: .fromEnv(), sink: sink)
     do { try d.start() } catch { fail("helmd: \(error)") }
     signal(SIGTERM, SIG_IGN)
     let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)

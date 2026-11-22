@@ -23,13 +23,30 @@ public func isAllowlisted(_ command: String, allowlist: String) -> Bool {
     allowlist.split(separator: "\n", omittingEmptySubsequences: true).contains { $0 == command[...] }
 }
 
+/// Persistence hook (helmd wires HelmStore). Calls must not throw; implementations swallow/log errors.
+/// Never pass command output or file contents: payloads are {"tool","command"} / {"file"} / {"reason"} only.
+public protocol SessionSink: Sendable {
+    func knows(session: String) -> Bool
+    func setState(session: String, state: SessionState, reason: String?, at: Int)
+    func recordEvent(session: String, kind: String, payloadJSON: String?, at: Int)
+    func setAgentSessionId(session: String, _ id: String)
+    /// Implementation sets the title only if it is still the default ("Claude Code …" / "Session …").
+    func setTitleIfDefault(session: String, _ title: String)
+}
+
+/// First prompt line collapsed to one line, trimmed, <= 60 chars; nil if empty.
+func promptTitle(_ prompt: String) -> String? {
+    let t = prompt.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return t.isEmpty ? nil : String(t.prefix(60))
+}
+
 /// State a session moves to on an event (HELM_PLAN.md §6.2). nil = no change.
 func nextState(_ e: AgentEvent) -> (SessionState, String?)? {
     switch e {
     case .sessionStarted: (.idle, nil)
     case .working: (.working, nil)
-    case .needsPermission(let tool, let cmd, _): (.waiting, cmd.map { "\(tool): \($0)" } ?? tool)
-    case .needsInput(let r): (.waiting, r)
+    case .needsPermission(let tool, let cmd, _): (.waiting, "Permission · \(cmd ?? tool)")
+    case .needsInput(let r): (.waiting, r.map { "Asked: \($0.prefix(120))" })
     case .turnFinished: (.done, nil)
     case .fileEdited: nil
     case .sessionEnded(let err): (err ? .error : .idle, nil)
@@ -46,8 +63,10 @@ public final class Daemon: @unchecked Sendable {
     private var subscribers = [String: Connection]()
     private var pending = [String: Pending]()
     private let adapter = ClaudeCodeAdapter()
+    private let sink: SessionSink?
 
-    public init(config: DaemonConfig) { self.config = config }
+    /// sink nil = memory-only.
+    public init(config: DaemonConfig, sink: SessionSink? = nil) { self.config = config; self.sink = sink }
 
     public func start() throws {
         let s = Server(path: config.socketPath,
@@ -70,7 +89,12 @@ public final class Daemon: @unchecked Sendable {
         case .event:
             guard let sid = m.sessionId, let payload = m.payload else { return }
             log(["type": "event", "sessionId": sid, "payload": payload])
-            if let ev = try? adapter.parse(event: Data(payload.utf8)) { apply(ev, sid) }
+            if let ev = try? adapter.parse(event: Data(payload.utf8)) {
+                var title: String?
+                if case .working = ev, let o = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any],
+                   let p = o["prompt"] as? String { title = promptTitle(p) }
+                apply(ev, sid, title: title)
+            }
         case .approvalRequest: approvalRequest(m, conn)
         case .approve: resolve(m.approvalId, allow: true)
         case .deny: resolve(m.approvalId, allow: false)
@@ -78,7 +102,28 @@ public final class Daemon: @unchecked Sendable {
         }
     }
 
-    private func apply(_ ev: AgentEvent, _ sid: String) {
+    private func persist(_ ev: AgentEvent, _ sid: String, title: String?) {
+        guard let sink else { return }
+        let now = Int(Date().timeIntervalSince1970)
+        var kind: String, body: [String: String] = [:]
+        switch ev {
+        case .sessionStarted(let a): kind = "sessionStarted"; if let a { sink.setAgentSessionId(session: sid, a) }
+        case .working: kind = "working"; if let title { sink.setTitleIfDefault(session: sid, title) }
+        case .needsPermission(let t, let c, _): kind = "needsPermission"; body["tool"] = t; body["command"] = c
+        case .needsInput(let r): kind = "needsInput"; body["reason"] = r.map { String($0.prefix(120)) }
+        case .turnFinished: kind = "turnFinished"
+        case .fileEdited(let p): kind = "fileEdited"; body["file"] = p
+        case .sessionEnded(let e): kind = "sessionEnded"; body["reason"] = e ? "error" : "other"
+        }
+        let json = body.isEmpty ? nil : (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
+            .flatMap { String(data: $0, encoding: .utf8) }
+        sink.recordEvent(session: sid, kind: kind, payloadJSON: json, at: now)
+        if let (st, reason) = nextState(ev) { sink.setState(session: sid, state: st, reason: reason, at: now) }
+    }
+
+    private func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil) {
+        if let sink, !sink.knows(session: sid) { return } // unknown session: ignore, never create rows
+        persist(ev, sid, title: title)
         guard let (st, reason) = nextState(ev) else { return }
         lock.lock()
         let old = states[sid]; states[sid] = (st, reason)
