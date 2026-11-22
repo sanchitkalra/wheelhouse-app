@@ -40,7 +40,10 @@ case nil:
     src.setEventHandler { d.stop(); exit(0) }
     src.resume()
     if let pp = ProcessInfo.processInfo.environment["HELM_PARENT_PID"].flatMap({ pid_t($0) }) { // exit when Helm.app dies (crash/SIGKILL) so no orphan keeps the socket
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in if kill(pp, 0) != 0 { d.stop(); exit(0) } }
+        let t = DispatchSource.makeTimerSource(queue: .main)   // not Timer: dispatchMain() never runs the run loop
+        t.schedule(deadline: .now() + 2, repeating: 2)
+        t.setEventHandler { if kill(pp, 0) != 0 { d.stop(); exit(0) } }
+        t.resume()
     }
     dispatchMain()
 default:
