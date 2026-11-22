@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import HelmCore
+import HelmUI
 @testable import HelmShell
 
 @MainActor
@@ -12,7 +13,7 @@ struct ShellModelTests {
         d.removePersistentDomain(forName: name)
         return d
     }
-    func model(_ d: UserDefaults) -> ShellModel { ShellModel(defaults: d, snapshot: .sample(now: Self.now), now: Self.now) }
+    func model(_ d: UserDefaults) -> ShellModel { ShellModel(defaults: d, sessions: StaticSession.samples, snapshot: .sample(now: Self.now), now: Self.now) }
 
     @Test func togglesFlipLayout() {
         let m = model(suite())
@@ -38,8 +39,13 @@ struct ShellModelTests {
         let a = model(d)
         a.toggleSidebar(); a.toggleDock(); a.toggleReaderFocus(); a.layout.sidebarWidth = 300
         let b = model(d)
-        #expect(b.layout == a.layout)
-        #expect(b.layout.sidebarCollapsed && b.layout.dockOpen && b.layout.readerFocus && b.layout.sidebarWidth == 300)
+        // readerFocus is transient: never persisted
+        #expect(b.layout.sidebarCollapsed && b.layout.dockOpen && !b.layout.readerFocus && b.layout.sidebarWidth == 300)
+    }
+
+    @Test func layoutDecodeToleratesMissingAndUnknownFields() throws {
+        let l = try JSONDecoder().decode(ShellLayout.self, from: Data(#"{"dockOpen":true,"future":1}"#.utf8))
+        #expect(l.dockOpen && l.readerOpen && l.sidebarWidth == Metrics.sidebar)
     }
 
     @Test func persistedWidthsAreClamped() throws {
@@ -64,6 +70,7 @@ struct ShellModelTests {
         #expect(m.layout == before && m.lastCommand == "newSession")
     }
 
+    #if DEBUG
     @Test func storeSampleDataReachesModel() async throws {
         let m = ShellModel(defaults: suite())
         let store = try HelmStore(path: nil)
@@ -73,4 +80,5 @@ struct ShellModelTests {
         for _ in 0..<50 where m.snapshot.groups.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         #expect(m.snapshot.liveCount == 8 && m.selectedProjectID != nil)
     }
+    #endif
 }

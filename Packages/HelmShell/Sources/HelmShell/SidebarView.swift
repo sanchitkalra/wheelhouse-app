@@ -14,8 +14,8 @@ struct SidebarView: View {
                            .init(id: "todos", title: "Todos", count: s.todos.count, systemImage: "checkmark.square"),
                            .init(id: "watchers", title: "Watchers", count: s.watcherCount, systemImage: "eye")],
                           selection: $model.section)
-            if scrolls { ScrollView { list.frame(maxWidth: .infinity) }.scrollIndicators(.never) }
-            else { list.frame(maxWidth: .infinity); Spacer(minLength: 0) }
+            if scrolls { ScrollView { list.frame(maxWidth: .infinity).padding(.horizontal, -1) }.scrollIndicators(.never) }
+            else { list.frame(maxWidth: .infinity).padding(.horizontal, -1); Spacer(minLength: 0) }
             Rectangle().fill(t.border.color).frame(height: Metrics.hairline).padding(.horizontal, -8)
             ActionRow("New project", systemImage: "plus", hint: "⌘N") { model.newProject() }
                 .frame(maxWidth: .infinity, alignment: .leading)   // Manager is hidden in v1

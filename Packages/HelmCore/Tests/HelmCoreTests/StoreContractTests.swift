@@ -294,15 +294,15 @@ struct StoreContractTests {
     @Test func sampleDataMatchesCanvasSnapshotAndIsIdempotent() throws {
         let s = try HelmStore(path: nil)
         try s.loadSampleData(now: now)
-        #expect(try s.sidebarSnapshot(now: now) == SidebarSnapshot.sample(now: now))
+        #expect(try s.sidebarSnapshot(now: now) == SidebarSnapshot.sample(now: now).zeroingWatchers())
         try s.loadSampleData(now: now)                          // second call: no throw, no duplicates
-        #expect(try s.sidebarSnapshot(now: now) == SidebarSnapshot.sample(now: now))
+        #expect(try s.sidebarSnapshot(now: now) == SidebarSnapshot.sample(now: now).zeroingWatchers())
     }
 
     @Test func sampleDataIsDeterministicForAnotherNow() throws {
         let s = try HelmStore(path: nil)
         try s.loadSampleData(now: 1_700_000_000)
-        #expect(try s.sidebarSnapshot(now: 1_700_000_000) == SidebarSnapshot.sample(now: 1_700_000_000))
+        #expect(try s.sidebarSnapshot(now: 1_700_000_000) == SidebarSnapshot.sample(now: 1_700_000_000).zeroingWatchers())
     }
 
     @Test func sampleDataWipesNothingElse() throws {

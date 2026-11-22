@@ -13,7 +13,7 @@ struct ShellSnapshotTests {
         let name = "helm.snap.\(UUID().uuidString)"
         let d = UserDefaults(suiteName: name) ?? .standard
         defer { d.removePersistentDomain(forName: name) }
-        let model = ShellModel(defaults: d, snapshot: .sample(now: now), now: now)
+        let model = ShellModel(defaults: d, sessions: StaticSession.samples, snapshot: .sample(now: now), now: now)
         let png = try HelmSnapshot.render(RootShell(model: model, fixtureContent: true), size: CGSize(width: 1440, height: 900), scheme: scheme)
         let dir = HelmSnapshot.outputDirectory()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

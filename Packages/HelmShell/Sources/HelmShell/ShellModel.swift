@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import os
 import HelmCore
 import HelmUI
 
@@ -8,6 +9,7 @@ public enum CenterTab: Hashable, Sendable { case project, session(String) }
 /// Static M2 session tabs (real sessions arrive with M3+).
 public struct StaticSession: Identifiable, Equatable, Sendable {
     public var id: String, agent: AgentID, title: String, state: SessionState
+    /// Canvas sample (snapshots/previews only); the live app starts with no sessions.
     public static let samples = [
         StaticSession(id: "s1", agent: .claude, title: "Implement retry", state: .waiting),
         StaticSession(id: "s2", agent: .codex, title: "Callback tests", state: .working),
@@ -16,7 +18,7 @@ public struct StaticSession: Identifiable, Equatable, Sendable {
 }
 
 /// Persisted pane layout (UserDefaults, JSON).
-public struct ShellLayout: Codable, Equatable, Sendable {
+public struct ShellLayout: Equatable, Sendable {
     public var sidebarCollapsed = false
     public var sidebarWidth: CGFloat = Metrics.sidebar
     public var readerOpen = true
@@ -25,6 +27,11 @@ public struct ShellLayout: Codable, Equatable, Sendable {
     public var dockOpen = false
     public static let sidebarRange: ClosedRange<CGFloat> = 200...420
     public static let readerRange: ClosedRange<CGFloat> = 320...720
+    public init(sidebarCollapsed: Bool = false, sidebarWidth: CGFloat = Metrics.sidebar, readerOpen: Bool = true,
+                readerFocus: Bool = false, readerWidth: CGFloat = Metrics.reader, dockOpen: Bool = false) {
+        self.sidebarCollapsed = sidebarCollapsed; self.sidebarWidth = sidebarWidth; self.readerOpen = readerOpen
+        self.readerFocus = readerFocus; self.readerWidth = readerWidth; self.dockOpen = dockOpen
+    }
     func clamped() -> ShellLayout {
         var l = self
         l.sidebarWidth = min(max(l.sidebarWidth, Self.sidebarRange.lowerBound), Self.sidebarRange.upperBound)
@@ -33,33 +40,57 @@ public struct ShellLayout: Codable, Equatable, Sendable {
     }
 }
 
+/// Tolerant decode (missing/new fields); `readerFocus` is transient and never persisted.
+extension ShellLayout: Codable {
+    enum CodingKeys: String, CodingKey { case sidebarCollapsed, sidebarWidth, readerOpen, readerWidth, dockOpen }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(sidebarCollapsed: try c.decodeIfPresent(Bool.self, forKey: .sidebarCollapsed) ?? false,
+                  sidebarWidth: try c.decodeIfPresent(CGFloat.self, forKey: .sidebarWidth) ?? Metrics.sidebar,
+                  readerOpen: try c.decodeIfPresent(Bool.self, forKey: .readerOpen) ?? true,
+                  readerWidth: try c.decodeIfPresent(CGFloat.self, forKey: .readerWidth) ?? Metrics.reader,
+                  dockOpen: try c.decodeIfPresent(Bool.self, forKey: .dockOpen) ?? false)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sidebarCollapsed, forKey: .sidebarCollapsed); try c.encode(sidebarWidth, forKey: .sidebarWidth)
+        try c.encode(readerOpen, forKey: .readerOpen); try c.encode(readerWidth, forKey: .readerWidth); try c.encode(dockOpen, forKey: .dockOpen)
+    }
+}
+
+private let log = Logger(subsystem: "app.helm", category: "shell")
+
 @MainActor @Observable
 public final class ShellModel {
     public static let layoutKey = "helm.shell.layout.v1"
-    public var layout: ShellLayout { didSet { if layout != oldValue { persist() } } }
+    public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() } } }
     public var snapshot: SidebarSnapshot
     public var now: Int
     public var selectedProjectID: String?
-    public var selectedTab: CenterTab = .session("s1")
+    public var selectedTab: CenterTab
     public var section = "projects"
     public var collapsedRepos: Set<String> = []
     public private(set) var projectReaderOpen = false   // Project tab: reader collapsed by default, opt-in, not persisted
     public private(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
-    public let sessions = StaticSession.samples
+    public let sessions: [StaticSession]
+    @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var needsCursor = -1
     @ObservationIgnored private var observation: AnyObject?
     @ObservationIgnored private var store: HelmStore?
 
-    public init(defaults: UserDefaults = .standard, snapshot: SidebarSnapshot = SidebarSnapshot(groups: [], needsYou: [], todos: []),
+    public init(defaults: UserDefaults = .standard, sessions: [StaticSession] = [], snapshot: SidebarSnapshot = SidebarSnapshot(groups: [], needsYou: [], todos: []),
                 now: Int = Int(Date().timeIntervalSince1970)) {
         self.defaults = defaults
+        self.sessions = sessions
+        selectedTab = sessions.first.map { .session($0.id) } ?? .project
         self.snapshot = snapshot
         self.now = now
         if let d = defaults.data(forKey: Self.layoutKey), let l = try? JSONDecoder().decode(ShellLayout.self, from: d) { layout = l.clamped() } else { layout = ShellLayout() }
         selectedProjectID = snapshot.groups.first?.live.first?.id
     }
 
+    func endResize() { resizing = false; persist() }
     private func persist() { if let d = try? JSONEncoder().encode(layout) { defaults.set(d, forKey: Self.layoutKey) } }
 
     // MARK: layout
@@ -109,12 +140,16 @@ public final class ShellModel {
     /// Loads and then observes the store; changes refresh the UI.
     public func attach(store: HelmStore) {
         self.store = store
-        if let s = try? store.sidebarSnapshot(now: Int(Date().timeIntervalSince1970)) { apply(s) }
+        do { apply(try store.sidebarSnapshot(now: Int(Date().timeIntervalSince1970))) }
+        catch { log.error("initial sidebar load failed: \(error.localizedDescription, privacy: .public)") }
         observation = store.observeSidebar(now: { Int(Date().timeIntervalSince1970) }) { [weak self] s in
             Task { @MainActor in self?.apply(s) }
         }
     }
+    #if DEBUG
     public func loadSampleData() {
-        try? store?.loadSampleData(now: Int(Date().timeIntervalSince1970))  // ponytail: errors swallowed, no error UI in M2
+        do { try store?.loadSampleData(now: Int(Date().timeIntervalSince1970)) }
+        catch { log.error("loadSampleData failed: \(error.localizedDescription, privacy: .public)") }
     }
+    #endif
 }

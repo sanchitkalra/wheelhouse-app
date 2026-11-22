@@ -21,12 +21,13 @@ struct TitleBarView: View {
             }.padding(.trailing, 10)
         }
         .frame(height: Metrics.titleBar).background(t.chrome.color)
+        .background(WindowDragArea())   // only the title bar drags the window
         .overlay(alignment: .bottom) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
     }
     private var breadcrumb: some View {
         HStack(spacing: 6) {
             if let p = model.selectedProject {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(t.muted.color)
+                Image(systemName: "arrow.triangle.branch").font(Fonts.icon(11)).foregroundStyle(t.muted.color)
                 Text(p.repo.name).foregroundStyle(t.secondary.color)
                 Text("/").foregroundStyle(t.muted.color)
                 Text(p.row.project.name).font(Fonts.uiMedium).foregroundStyle(t.text.color)
@@ -38,8 +39,8 @@ struct TitleBarView: View {
     private var searchButton: some View {
         Button { model.openCommandBar() } label: {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11))
-                Text("Jump, find, or ask Manager")
+                Image(systemName: "magnifyingglass").font(Fonts.icon(11))
+                Text("Jump or find")
                 Spacer(minLength: 0)
                 KeyHint("⌘K")
             }

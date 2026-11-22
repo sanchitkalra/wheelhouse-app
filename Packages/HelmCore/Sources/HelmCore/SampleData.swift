@@ -1,10 +1,5 @@
 import GRDB
 
-enum SampleData {
-    static let marker = "s-kyc"
-    static let watchers = 5
-}
-
 extension HelmStore {
     /// Upserts the canvas sample so `sidebarSnapshot(now:)` == `SidebarSnapshot.sample(now:)`. Idempotent.
     public func loadSampleData(now: Int) throws {

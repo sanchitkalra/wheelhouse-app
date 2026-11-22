@@ -21,14 +21,14 @@ struct CenterView: View {
 
     private var tabStrip: some View {
         HStack(spacing: 0) {
-            tab(.project, label: "Project") { Image(systemName: "square.stack.3d.up").font(.system(size: 11)); Text("Project") }
+            tab(.project, label: "Project") { Image(systemName: "square.stack.3d.up").font(Fonts.icon(11)); Text("Project") }
             ForEach(model.sessions) { s in
-                tab(.session(s.id), label: "\(s.agent.displayName) \(s.title)") {
+                tab(.session(s.id), label: "\(s.agent.displayName) \(s.title), \(s.state.spokenLabel)") {
                     AgentChip(s.agent); Text(s.title); StateGlyph(s.state)
                 }
             }
             Button { model.newSession() } label: {
-                HStack(spacing: 6) { Image(systemName: "plus").font(.system(size: 11)); KeyHint("⌘T") }
+                HStack(spacing: 6) { Image(systemName: "plus").font(Fonts.icon(11)); KeyHint("⌘T") }
                     .foregroundStyle(t.muted.color).padding(.horizontal, 12).frame(height: Metrics.tabs)
             }
             .buttonStyle(.plain).help("New session  ⌘T").accessibilityLabel("New session")
@@ -58,17 +58,22 @@ struct CenterView: View {
         }
     }
 
+    /// Fixture path for snapshots; live shows the selected project's real worktree, if any.
+    private var dockPath: String? {
+        fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedProject?.row.project.worktreePath
+    }
+
     private func dock(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             if model.layout.dockOpen {
-                Text("zsh").font(Fonts.mono).foregroundStyle(t.muted.color).padding(12)
+                Text(fixtureContent ? "zsh" : "No terminal session").font(Fonts.mono).foregroundStyle(t.muted.color).padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(t.terminal.color)
             }
             Button { model.toggleDock() } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "terminal").font(.system(size: 11))
+                    Image(systemName: "terminal").font(Fonts.icon(11))
                     Text("Terminal").foregroundStyle(t.secondary.color)
-                    Text("~/code/payments-service-kyc-retry").font(Fonts.mono(11))
+                    if let path = dockPath { Text(path).font(Fonts.mono(11)) }
                     Spacer(minLength: 0)
                     KeyHint("⌘J")
                 }

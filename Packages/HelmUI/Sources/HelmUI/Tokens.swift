@@ -75,6 +75,8 @@ public enum Fonts {
     public static var ui: Font { .system(size: size) }
     public static var uiMedium: Font { .system(size: size, weight: .medium) }
     public static var uiSmall: Font { .system(size: small) }
+    /// SF Symbol / icon sizing.
+    public static func icon(_ s: CGFloat, weight: Font.Weight = .regular) -> Font { .system(size: s, weight: weight) }
     public static var mono: Font { mono(size) }
     public static var monoSmall: Font { mono(small) }
     public static func mono(_ s: CGFloat, medium: Bool = false) -> Font {

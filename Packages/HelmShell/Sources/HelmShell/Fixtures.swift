@@ -65,7 +65,7 @@ struct PlanFixture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("docs/plans/bio-kyc-retry.md · updated by agent 4m ago").font(Fonts.uiSmall).foregroundStyle(t.muted.color)
-            Text("Bio-KYC retry flow").font(.system(size: 20, weight: .semibold))
+            Text("Bio-KYC retry flow").font(Fonts.icon(20, weight: .semibold))
             p("Retry Bio-KYC verification when CUB is briefly unavailable, without ever completing the same KYC twice.")
             h("Problem")
             p("During CUB's morning peak the verify endpoint returns `503 SERVICE_BUSY`. The handler throws, the callback dead-letters, and ops replays it by hand.")

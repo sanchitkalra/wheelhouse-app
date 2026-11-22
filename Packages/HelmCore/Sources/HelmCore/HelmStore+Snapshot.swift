@@ -23,7 +23,10 @@ extension HelmStore {
                 return .init(project: p, state: SessionState.summary(ss.map(\.state)), needsCount: ss.filter { $0.state == .waiting }.count)
             }
             return .init(repo: repo, shortLabel: String(repo.name.prefix(3)), live: live, archivedCount: archived[repoId] ?? 0)
-        }.sorted { ($0.live.first?.project.lastActiveAt ?? 0) > ($1.live.first?.project.lastActiveAt ?? 0) }
+        }.sorted {
+            let (a, b) = ($0.live.first?.project.lastActiveAt ?? 0, $1.live.first?.project.lastActiveAt ?? 0)
+            return a != b ? a > b : $0.repo.name < $1.repo.name
+        }
 
         let needs: [SidebarSnapshot.NeedsYouItem] = open.filter { $0.state == .waiting }.compactMap { s in
             guard let p = projectById[s.projectId] else { return nil }
@@ -31,9 +34,8 @@ extension HelmStore {
         }.sorted { $0.since > $1.since }
 
         let todos = try Todo.filter(Column("done_at") == nil).order(Column("created_at").desc).fetchAll(db)
-        let sample = try Session.fetchOne(db, key: SampleData.marker) != nil  // ponytail: sample marker stands in for a watcher registry
         return SidebarSnapshot(groups: groups, needsYou: needs, todos: todos,
                                todoRepoNames: repoById.mapValues(\.name).filter { id, _ in todos.contains { $0.repoId == id } },
-                               watcherCount: sample ? SampleData.watchers : 0)
+                               watcherCount: 0)
     }
 }

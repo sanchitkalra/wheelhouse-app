@@ -73,3 +73,8 @@ public extension SidebarSnapshot {
             todos: todos, todoRepoNames: [pay.id: pay.name, onb.id: onb.name, mob.id: mob.name], watcherCount: 5)
     }
 }
+
+extension SidebarSnapshot {
+    /// The store never has watchers in v1; only the in-memory sample carries 5.
+    package func zeroingWatchers() -> SidebarSnapshot { var s = self; s.watcherCount = 0; return s }
+}

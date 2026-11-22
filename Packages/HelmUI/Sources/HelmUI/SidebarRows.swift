@@ -21,7 +21,7 @@ public struct ProjectRowView: View {
                 Text(RelativeAge.string(since: row.project.lastActiveAt, now: now))
                     .font(Fonts.uiSmall).foregroundStyle(t.muted.color).frame(minWidth: 26, alignment: .trailing)
             }
-            .padding(.leading, 30).padding(.trailing, 8).frame(height: Metrics.row)
+            .padding(.leading, 26).padding(.trailing, 8).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle(selected: isSelected))
         .accessibilityElement(children: .ignore)
@@ -38,13 +38,13 @@ public struct RepoHeaderView: View {
     public var body: some View {
         Button { isExpanded.toggle() } label: {
             HStack(spacing: 6) {
-                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(t.muted.color)
+                Image(systemName: "chevron.right").font(Fonts.icon(8, weight: .semibold)).foregroundStyle(t.muted.color)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
                 Text(name).font(Fonts.uiMedium).foregroundStyle(t.secondary.color).lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(liveCount) live").font(Fonts.uiSmall).foregroundStyle(t.muted.color)
             }
-            .padding(.horizontal, 10).frame(height: Metrics.row)
+            .padding(.horizontal, 6).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle())
         .accessibilityLabel("\(name), \(liveCount) live")
@@ -59,11 +59,11 @@ public struct ArchiveRow: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundStyle(t.muted.color)
+                Image(systemName: "magnifyingglass").font(Fonts.icon(10)).foregroundStyle(t.muted.color)
                 Text("Archive · \(count)").font(Fonts.ui).foregroundStyle(t.muted.color)
                 Spacer()
             }
-            .padding(.leading, 30).frame(height: Metrics.row)
+            .padding(.leading, 26).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle())
         .accessibilityLabel("Archive, \(count) projects")
@@ -80,7 +80,7 @@ public struct TodoRowView: View {
         let done = todo.doneAt != nil
         Button(action: onToggle) {
             HStack(spacing: 8) {
-                Image(systemName: done ? "checkmark.square.fill" : "square").font(.system(size: 12)).foregroundStyle(t.muted.color)
+                Image(systemName: done ? "checkmark.square.fill" : "square").font(Fonts.icon(12)).foregroundStyle(t.muted.color)
                 Text(todo.text).font(Fonts.ui).foregroundStyle((done ? t.muted : t.text).color).strikethrough(done).lineLimit(1)
                 Spacer(minLength: 4)
                 if let repoName { RepoChip(repoName) }
@@ -105,7 +105,7 @@ public struct ActionRow: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: systemImage).font(.system(size: 11)).foregroundStyle(t.muted.color)
+                Image(systemName: systemImage).font(Fonts.icon(11)).foregroundStyle(t.muted.color)
                 Text(title).font(Fonts.ui).foregroundStyle(t.secondary.color)
                 if let hint { KeyHint(hint) }
             }
@@ -122,7 +122,7 @@ public struct EmptyState: View {
     public init(title: String, message: String, systemImage: String = "tray") { self.title = title; self.message = message; self.systemImage = systemImage }
     public var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: systemImage).font(.system(size: 18)).foregroundStyle(t.muted.color)
+            Image(systemName: systemImage).font(Fonts.icon(18)).foregroundStyle(t.muted.color)
             Text(title).font(Fonts.uiMedium).foregroundStyle(t.secondary.color)
             Text(message).font(Fonts.uiSmall).foregroundStyle(t.muted.color).multilineTextAlignment(.center)
         }

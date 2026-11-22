@@ -4,9 +4,9 @@ let package = Package(
     name: "HelmShell",
     platforms: [.macOS(.v14)],
     products: [.library(name: "HelmShell", targets: ["HelmShell"])],
-    dependencies: [.package(path: "../HelmCore"), .package(path: "../HelmUI"), .package(path: "../HelmTerminal")],
+    dependencies: [.package(path: "../HelmCore"), .package(path: "../HelmUI")],
     targets: [
-        .target(name: "HelmShell", dependencies: ["HelmCore", "HelmUI", "HelmTerminal"]),
+        .target(name: "HelmShell", dependencies: ["HelmCore", "HelmUI"]),
         .testTarget(name: "HelmShellTests", dependencies: ["HelmShell"]),
     ]
 )

@@ -8,8 +8,10 @@ struct ReaderView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                fileTab("PLAN.md", on: true, trailing: "xmark")
-                fileTab("BioKycCallbackHandler.java", on: false, badge: "editing")
+                if fixtureContent {
+                    fileTab("PLAN.md", on: true, trailing: "xmark")
+                    fileTab("BioKycCallbackHandler.java", on: false, badge: "editing")
+                }
                 Spacer(minLength: 0)
                 ShellIconButton("arrow.up.left.and.arrow.down.right", label: "Reader focus mode", help: "Reader focus mode  ⇧⌘↩", active: model.readerFocused) { model.toggleReaderFocus() }
                     .padding(.trailing, 8)
@@ -23,10 +25,10 @@ struct ReaderView: View {
     }
     private func fileTab(_ title: String, on: Bool, trailing: String? = nil, badge: String? = nil) -> some View {
         HStack(spacing: 7) {
-            if on { Image(systemName: "doc").font(.system(size: 11)) }
+            if on { Image(systemName: "doc").font(Fonts.icon(11)) }
             Text(title).lineLimit(1)
             if let badge { Text("● \(badge)").font(Fonts.uiSmall).foregroundStyle(t.working.color) }
-            if let trailing { Image(systemName: trailing).font(.system(size: 8)).foregroundStyle(t.muted.color) }
+            if let trailing { Image(systemName: trailing).font(Fonts.icon(8)).foregroundStyle(t.muted.color) }
         }
         .font(Fonts.ui).foregroundStyle((on ? t.text : t.secondary).color).padding(.horizontal, 12).frame(height: Metrics.tabs)
         .accessibilityElement(children: .combine)

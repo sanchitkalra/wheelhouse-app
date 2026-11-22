@@ -76,7 +76,7 @@ public struct StatusBarView: View {
     }
     private func item(_ icon: String?, _ text: String, chip: String? = nil) -> some View {
         HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(.system(size: 10)) }
+            if let icon { Image(systemName: icon).font(Fonts.icon(10)) }
             if let chip { Chip(chip, mono: true) }
             Text(text)
         }

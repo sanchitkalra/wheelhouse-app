@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-public final class HelmStore: @unchecked Sendable {
+public final class HelmStore: Sendable {
     let db: DatabaseQueue
 
     /// nil = in-memory throwaway. Files use WAL + 5s busy timeout.

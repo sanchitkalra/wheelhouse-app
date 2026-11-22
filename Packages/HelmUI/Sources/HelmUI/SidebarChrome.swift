@@ -16,7 +16,7 @@ public struct SegmentedTabs: View {
                 let on = it.id == selection
                 Button { selection = it.id } label: {
                     HStack(spacing: 4) {
-                        if let img = it.systemImage { Image(systemName: img).font(.system(size: 10)) }
+                        if let img = it.systemImage { Image(systemName: img).font(Fonts.icon(10)) }
                         Text(it.title).font(Fonts.uiSmall.weight(on ? .medium : .regular))
                         if let c = it.count { Text("\(c)").font(Fonts.uiSmall).foregroundStyle(t.muted.color) }
                     }
