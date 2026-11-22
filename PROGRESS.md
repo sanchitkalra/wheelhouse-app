@@ -5,8 +5,10 @@
 - `make bootstrap build test` passes; app launches a blank window.
 - Design frames split from the PDF (design/*.png, 110 dpi); PDF page order = plan numbering.
 
-## Next: M1 Spike (🛑 gate)
-Needs `brew install zig` and pinning a ghostty commit in vendor/ghostty.
+## M1 Spike — done, awaiting go/no-go (🛑 gate)
+See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on the terminal (colors, scrollback, mouse, resize, paste) and a decision on the open items there.
+
+## Next: M2 Foundation (after the gate)
 
 ## Open questions
 - None (§13 defaults confirmed by user: "do everything yourself").
