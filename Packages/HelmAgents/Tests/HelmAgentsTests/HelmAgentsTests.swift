@@ -14,7 +14,7 @@ private func parse(_ name: String) throws -> AgentEvent? { try ClaudeCodeAdapter
     #expect(try parse("permission-request") == .needsPermission(tool: "Bash", command: "./gradlew test", cwd: "/work/proj"))
     #expect(try parse("permission-request-nocommand") == .needsPermission(tool: "Edit", command: nil, cwd: "/work/proj"))
     #expect(try parse("notification-permission") == .needsInput(reason: "Claude needs your permission"))
-    #expect(try parse("notification-idle") == .needsInput(reason: "Claude is waiting for your input"))
+    #expect(try parse("notification-idle") == nil)  // idle_prompt: nothing is blocked on the user
     #expect(try parse("notification-other") == nil)
     #expect(try parse("stop") == .turnFinished)
     #expect(try parse("post-tool-use-edit") == .fileEdited(path: "/work/proj/a.swift"))
@@ -51,4 +51,20 @@ private let sess = Session(id: "s1", projectId: "p", title: "t", cwd: "/w", star
     #expect(AgentRegistry.adapter(for: .codex) == nil)
     let f = FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/t/fake-agent", "HELM_FAKE_SCRIPT": "/s/it's.jsonl"])
     #expect(f.launchCommand(for: sess, helmEnv: [:]).commandLine == "/t/fake-agent '/s/it'\\''s.jsonl'")
+}
+
+@Test func claudeTitleAndResumeComeFromTranscript() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let dir = home.appendingPathComponent("projects/-w-p")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let a = ClaudeCodeAdapter(environment: ["HELM_CLAUDE_HOME": home.path])
+    let s = Session(id: "h1", projectId: "p", title: "Claude Code 1", agentSessionId: "abc", cwd: "/w/p", startedAt: 0)
+    #expect(!a.canResume(s) && a.sessionTitle(for: s) == nil)
+    try """
+    {"type":"user","message":"hi"}
+    {"type":"ai-title","aiTitle":"Greeting","sessionId":"abc"}
+    {"type":"custom-title","customTitle":"my-name","sessionId":"abc"}
+
+    """.write(to: dir.appendingPathComponent("abc.jsonl"), atomically: true, encoding: .utf8)
+    #expect(a.canResume(s) && a.sessionTitle(for: s) == "my-name")
 }

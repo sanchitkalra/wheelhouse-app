@@ -13,9 +13,13 @@ private let log = Logger(subsystem: "app.helm", category: "sessions")
     func start(id: String, launch: TerminalLaunch, onExit: @escaping (Int32?) -> Void)
     func release(id: String)
     func focus(id: String)
+    /// The terminal that currently has keyboard focus, if any (dock shells are "dock:…").
+    func focusedID() -> String?
     func terminalView(id: String) -> AnyView
     func shellView(id: String, cwd: String?) -> AnyView
 }
+
+public extension TerminalBackend { func focusedID() -> String? { nil } }
 
 /// Creates, launches, resumes and closes agent sessions; owns the live/not-running split and hook bookkeeping.
 @MainActor @Observable
@@ -63,7 +67,11 @@ public final class SessionManager {
     /// Re-reads tracked sessions (state/title are written by helmd in another process).
     public func refresh() {
         for id in Array(sessions.keys) {
-            if let s = (try? store.session(id: id)) ?? nil { sessions[id] = s }
+            guard var s = (try? store.session(id: id)) ?? nil else { continue }
+            if running.contains(id), let t = adapter(s.agent)?.sessionTitle(for: s), t != s.title {
+                try? store.setSessionTitle(id: id, t); s.title = t   // the agent's own name (/rename) wins
+            }
+            sessions[id] = s
         }
     }
 
@@ -88,7 +96,7 @@ public final class SessionManager {
             try store.reopenSession(id: id, at: now())
             guard let s = try store.session(id: id), adapter(s.agent) != nil else { return }
             sessions[id] = s
-            launch(s) { $0.resumeCommand(for: s, helmEnv: env(s)) ?? $0.launchCommand(for: s, helmEnv: env(s)) }
+            launch(s) { ($0.canResume(s) ? $0.resumeCommand(for: s, helmEnv: env(s)) : nil) ?? $0.launchCommand(for: s, helmEnv: env(s)) }
         } catch { log.error("resume failed: \(error.localizedDescription, privacy: .public)") }
     }
 
@@ -99,11 +107,19 @@ public final class SessionManager {
         sessions[id] = nil; hooksMissing.remove(id)
     }
 
+    /// ⇧⌘T: brings back the project's most recently closed session.
+    @discardableResult public func reopenLastClosed(projectId: String) -> String? {
+        guard let s = (try? store.lastClosedSession(projectId: projectId)) ?? nil else { return nil }
+        resume(sessionId: s.id)
+        return sessions[s.id] == nil ? nil : s.id
+    }
+
     /// A push from helmd (every one counts as proof that hooks work).
     public func noteHook(sessionId: String?) {
         hookEvents += 1
         if let id = sessionId { hooksSeen.insert(id); hooksMissing.remove(id) }
     }
+    public func focusedTerminalID() -> String? { backend.focusedID() }
     public func focus(sessionId: String) { if running.contains(sessionId) { backend.focus(id: sessionId) } }
 
     // MARK: internals

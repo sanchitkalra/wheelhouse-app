@@ -14,6 +14,8 @@ public final class TerminalHost {
         return v
     }
     public func existing(_ id: String) -> TerminalSurfaceView? { views[id] }
+    /// Id of the terminal that is the window's first responder.
+    public func focusedID() -> String? { views.first { $0.value.window?.firstResponder === $0.value }?.key }
     /// Drops the view (frees the surface and kills its child).
     public func release(_ id: String) { views[id] = nil }
     /// Re-themes every terminal (appearance change).

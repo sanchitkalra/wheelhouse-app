@@ -20,6 +20,26 @@ public struct ClaudeCodeAdapter: AgentAdapter {
         guard let a = s.agentSessionId, !a.isEmpty else { return nil }
         return LaunchSpec(argv: ["claude", "--resume", a] + extraArgs, env: helmEnv, cwd: s.cwd)
     }
+    /// `~/.claude/projects/<cwd, non-alphanumerics → "-">/<session id>.jsonl`
+    func transcriptURL(_ s: Session) -> URL? {
+        guard let a = s.agentSessionId, !a.isEmpty else { return nil }
+        let dir = String(s.cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        let home = environment["HELM_CLAUDE_HOME"] ?? NSHomeDirectory() + "/.claude"
+        return URL(fileURLWithPath: home).appendingPathComponent("projects/\(dir)/\(a).jsonl")
+    }
+    public func canResume(_ s: Session) -> Bool { transcriptURL(s).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+    /// Last `/rename` title, else Claude's generated one. Searches the mapped transcript from the end.
+    public func sessionTitle(for s: Session) -> String? {
+        guard let u = transcriptURL(s), let d = try? Data(contentsOf: u, options: .mappedIfSafe) else { return nil }
+        for (type, key) in [("custom-title", "customTitle"), ("ai-title", "aiTitle")] {
+            guard let r = d.range(of: Data("\"type\":\"\(type)\"".utf8), options: .backwards) else { continue }
+            let tail = d[r.lowerBound...].prefix(4000)   // the entry starts with its type key
+            let line = tail.split(separator: UInt8(ascii: "\n"), maxSplits: 1).first.map { Data($0) } ?? Data()
+            if let obj = try? JSONSerialization.jsonObject(with: Data("{".utf8) + line) as? [String: Any],
+               let t = obj[key] as? String, !t.isEmpty { return t }
+        }
+        return nil
+    }
     public func hookSnippet(helmHookPath: String) -> String {
         func entry(_ name: String, timeout: Int? = nil) -> String {
             let t = timeout.map { ", \"timeout\": \($0)" } ?? ""
@@ -50,7 +70,8 @@ public struct ClaudeCodeAdapter: AgentAdapter {
         case "Notification":
             let message = obj["message"] as? String
             switch obj["notification_type"] as? String {
-            case "permission_prompt", "idle_prompt", "elicitation_dialog": return .needsInput(reason: message)
+            case "permission_prompt", "elicitation_dialog": return .needsInput(reason: message)
+            case "idle_prompt": return nil // ~60s after a finished turn: nothing is blocked on the user
             case nil: return message == nil ? nil : .needsInput(reason: message) // older payloads
             default: return nil // e.g. auth_success
             }

@@ -77,6 +77,8 @@ public final class ShellModel {
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
     public var hooksSheetOpen = false
+    public var dockCloseTick = 0   // ⌘W with a dock shell focused: CenterView (owner of the shell tabs) closes the selected one
+    public var dockFocusTick = 0   // ⌘`: CenterView focuses the selected dock shell (creating one if needed)
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var needsCursor = -1

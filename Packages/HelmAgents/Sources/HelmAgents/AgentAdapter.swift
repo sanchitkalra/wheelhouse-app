@@ -23,6 +23,13 @@ public protocol AgentAdapter: Sendable {
     func parse(event: Data) throws -> AgentEvent?
 }
 
+public extension AgentAdapter {
+    /// Whether `resumeCommand` can actually restore the conversation (e.g. a transcript exists). Default: yes.
+    func canResume(_ s: Session) -> Bool { true }
+    /// The agent's own name for the session (e.g. from `/rename`), if it keeps one. Default: none.
+    func sessionTitle(for s: Session) -> String? { nil }
+}
+
 public enum AgentRegistry {
     public static func adapter(for id: AgentID) -> AgentAdapter? {
         switch id {

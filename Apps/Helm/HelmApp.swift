@@ -15,6 +15,9 @@ struct HelmApp: App {
     private let supervisor: DaemonSupervisor
 
     init() {
+        // Launched from inside a Claude Code session, we inherit its markers; children would then skip saving transcripts.
+        for k in ["CLAUDE_CODE_CHILD_SESSION", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ATTENDED",
+                  "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_PID"] { unsetenv(k) }
         let m = ShellModel()
         let db = Self.dbPath(), socket = Self.socketPath()
         do { m.attach(store: try HelmStore(path: db)) }   // attach once, here

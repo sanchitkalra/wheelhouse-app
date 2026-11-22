@@ -44,6 +44,17 @@ struct CenterView: View {
         .onChange(of: model.center.focusedPane) { _, _ in model.focusSelectedTerminal() }
         .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
         .onAppear { if model.layout.dockOpen { ensureShell() } }
+        .onChange(of: model.dockCloseTick) { _, _ in
+            guard let id = dock.selected else { return }
+            dock.close(id); actions.onCloseShell(id); model.focusSelectedTerminal()
+        }
+        .onChange(of: model.dockFocusTick) { _, _ in
+            ensureShell()
+            Task { @MainActor in   // the shell's view may not exist until the dock has laid out
+                try? await Task.sleep(for: .milliseconds(120))
+                if let id = dock.selected { actions.focusShell(id) }
+            }
+        }
     }
 
     /// Dock cwd = the selected project's worktree (fixture: the canvas path).

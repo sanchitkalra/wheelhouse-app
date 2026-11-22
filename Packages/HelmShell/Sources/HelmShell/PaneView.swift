@@ -25,6 +25,7 @@ struct CenterActions {
     var onCloseTab: @MainActor (CenterTab) -> Void = { _ in }
     var onNewShell: () -> Void = {}
     var onCloseShell: (String) -> Void = { _ in }
+    var focusShell: @MainActor (String) -> Void = { _ in }
 }
 
 /// 26px label above a pane: agent chip, title, branch / `subagent`, state, shortcut hint.

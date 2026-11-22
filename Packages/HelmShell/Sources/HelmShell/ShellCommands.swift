@@ -11,6 +11,10 @@ public struct ShellCommands: Commands {
             Button("Reader Focus Mode") { model.toggleReaderFocus() }.keyboardShortcut(.return, modifiers: [.command, .shift])
             Button("Toggle Terminal Dock") { model.toggleDock() }.keyboardShortcut("j", modifiers: .command)
         }
+        CommandGroup(replacing: .saveItem) {   // File ▸ Close: closes the tab, not the window
+            Button("Close Tab") { model.closeCurrent() }.keyboardShortcut("w", modifiers: .command)
+            Button("Reopen Closed Tab") { model.reopenClosedSession() }.keyboardShortcut("t", modifiers: [.command, .shift])
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Project") { model.newProject() }.keyboardShortcut("n", modifiers: .command)
             Button("New Session") { model.newSession() }.keyboardShortcut("t", modifiers: .command)
@@ -21,6 +25,7 @@ public struct ShellCommands: Commands {
         CommandMenu("Go") {
             Button("Command Bar") { model.openCommandBar() }.keyboardShortcut("k", modifiers: .command)
             Button("Next Needs-You") { model.jumpToNextNeedsYou() }.keyboardShortcut("u", modifiers: .command)
+            Button("Switch Agent / Terminal") { model.toggleFocus() }.keyboardShortcut("`", modifiers: .command)
             Button("Split Center Pane") { model.splitCenter() }.keyboardShortcut("\\", modifiers: .command)
             ForEach(1...9, id: \.self) { n in   // ⌘1–⌘9 = nth centre tab, Project first
                 Button("Tab \(n)") { model.selectTab(number: n) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command)

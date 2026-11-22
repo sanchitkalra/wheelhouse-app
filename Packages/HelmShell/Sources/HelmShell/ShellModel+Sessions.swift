@@ -41,6 +41,26 @@ extension ShellModel {
         syncTabs()
     }
 
+    var dockHasFocus: Bool { manager?.focusedTerminalID()?.hasPrefix("dock:") == true }
+
+    /// ⌘`: jump between the agent and the dock shell (opens the dock when needed).
+    public func toggleFocus() {
+        if dockHasFocus { focusAgentNow(); return }
+        if !layout.dockOpen { layout.dockOpen = true }
+        dockFocusTick += 1
+    }
+    func focusAgentNow() { if let m = manager, case .session(let id) = center.selected { m.focus(sessionId: id) } }
+
+    /// ⌘W: closes the focused dock shell, else the selected session tab (never the window or the app).
+    public func closeCurrent() {
+        if dockHasFocus { dockCloseTick += 1 } else { closeSession(center.selected) }
+    }
+    /// ⇧⌘T: reopen the project's most recently closed session.
+    public func reopenClosedSession() {
+        guard let m = manager, let pid = selectedProjectID, let id = m.reopenLastClosed(projectId: pid) else { return }
+        syncTabs(); select(tab: .session(id))
+    }
+
     /// Terminal takes keyboard focus after tab/pane changes (a beat later: the view may not be in a window yet).
     func focusSelectedTerminal() {
         guard let m = manager, case .session(let id) = center.selected else { return }
@@ -69,6 +89,8 @@ extension ShellModel {
         a.onNewSession = { agent in self.startSession(agent: agent) }
         a.onResume = { id in self.resumeSession(id) }
         a.onCloseTab = { tab in self.closeSession(tab) }
+        a.onCloseShell = { shell in m.backend.release(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
+        a.focusShell = { shell in m.backend.focus(id: "dock:\(self.selectedProjectID ?? ""):\(shell)") }
         return a
     }
     var paneSessions: [PaneSession]? { manager?.paneSessions() }

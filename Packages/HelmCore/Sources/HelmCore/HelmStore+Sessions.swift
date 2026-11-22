@@ -12,6 +12,13 @@ extension HelmStore {
                                  arguments: [projectId])
         }
     }
+    /// Most recently closed session of the project (⇧⌘T).
+    public func lastClosedSession(projectId: String) throws -> Session? {
+        try db.read {
+            try Session.fetchOne($0, sql: "SELECT * FROM sessions WHERE project_id = ? AND ended_at IS NOT NULL ORDER BY ended_at DESC, id DESC LIMIT 1",
+                                 arguments: [projectId])
+        }
+    }
     public func setAgentSessionId(id: String, _ agentSessionId: String) throws {
         try exec("UPDATE sessions SET agent_session_id = ? WHERE id = ?", [agentSessionId, id])
     }

@@ -49,7 +49,7 @@ for raw in text.split(separator: "\n") where !raw.trimmingCharacters(in: .whites
             fflush(stdout)
             print(readLine() ?? "(no input)")
         }
-    case "Notification": _ = emit(name, ["message": step["message"] as? String ?? "Claude needs your input", "notification_type": "idle_prompt"])
+    case "Notification": _ = emit(name, ["message": step["message"] as? String ?? "Claude needs your input", "notification_type": "permission_prompt"])
     case "Stop": _ = emit(name, ["last_assistant_message": "Done."])
     case "SessionStart": _ = emit(name, ["source": "startup"])
     case "PostToolUse": _ = emit(name, ["tool_name": "Edit", "tool_input": ["file_path": step["path"] as? String ?? cwd + "/file.txt"]])

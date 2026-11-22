@@ -155,7 +155,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
 
     @Test func notificationReasonIsAskedMessage() throws {
         let p = try P(); p.addSession("s1")
-        p.hook(notification("idle_prompt", "Claude is waiting for your input"))
+        p.hook(notification("permission_prompt", "Claude is waiting for your input"))
         #expect(p.wait("s1", "state", "waiting"))
         #expect(p.col("s1", "state_reason") == "Asked: Claude is waiting for your input")
     }
