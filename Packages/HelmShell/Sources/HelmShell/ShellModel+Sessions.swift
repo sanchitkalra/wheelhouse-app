@@ -1,6 +1,7 @@
 import SwiftUI
 import HelmCore
 import HelmTerminal
+import HelmUI
 
 extension ShellModel {
     /// Turns on live sessions (the app, not snapshots): lists open sessions as "Not running" tabs. Call after `attach(store:)`.
@@ -43,6 +44,11 @@ extension ShellModel {
 
     func sendDock(_ k: DockCommand.Kind) {
         dockCommand = DockCommand(seq: dockCommand.seq + 1, kind: k)
+    }
+    /// Terminal colours/font come from the HelmUI tokens (dark/light), not literals.
+    public func applyTerminalTheme(_ t: Theme) {
+        manager?.backend.apply(theme: TerminalTheme(fontFamily: Fonts.monoFamily, fontSize: Double(Fonts.size), background: t.terminal.hex,
+                                                    foreground: t.text.hex, cursor: t.text.hex, selection: t.selected.hex))
     }
     var dockHasFocus: Bool { manager?.focusedTerminalID()?.hasPrefix("dock:") == true }
 

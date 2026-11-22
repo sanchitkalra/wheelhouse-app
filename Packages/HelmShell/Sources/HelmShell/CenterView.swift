@@ -78,7 +78,7 @@ struct CenterView: View {
     private func ensureShell() { if !fixtureContent && dock.tabs.isEmpty { dock.add() } }
     private var shellActions: CenterActions {
         var a = actions
-        a.onNewShell = { dock.add(); actions.onNewShell() }
+        a.onNewShell = { dock.add(); actions.onNewShell(); focusDockShell() }
         return a
     }
 
@@ -129,7 +129,7 @@ struct CenterView: View {
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
         .overlay(alignment: .trailing) {
-            if closable { CloseButton(label: "Close tab") { actions.onCloseTab(id); model.center.closeTab(id) }.padding(.trailing, 8) }
+            if closable { CloseButton(label: "Close \(label.split(separator: ",").first.map(String.init) ?? "tab")") { actions.onCloseTab(id); model.center.closeTab(id) }.padding(.trailing, 8) }
         }
         .contextMenu { if id != .project { Button("Close tab") { actions.onCloseTab(id); model.center.closeTab(id) } } }
     }

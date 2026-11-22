@@ -45,7 +45,7 @@ struct DockHeader: View {
                         .background(on ? t.terminal.color : .clear)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Shell \(tab.title)").accessibilityAddTraits(on ? .isSelected : [])
-                    .overlay(alignment: .trailing) { CloseButton(label: "Close shell") { onCloseShell(tab.id) }.padding(.trailing, 6) }
+                    .overlay(alignment: .trailing) { CloseButton(label: "Close shell \(tab.title)") { onCloseShell(tab.id) }.padding(.trailing, 6) }
                 }
                 Button(action: onNewShell) {
                     Image(systemName: "plus").font(Fonts.icon(11)).foregroundStyle(t.muted.color).frame(width: 28, height: Self.height)

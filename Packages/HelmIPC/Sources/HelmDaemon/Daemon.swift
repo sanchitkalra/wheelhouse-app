@@ -135,7 +135,9 @@ public final class Daemon: @unchecked Sendable {
     }
 
     private func approvalRequest(_ m: Message, _ conn: Connection) {
-        guard let sid = m.sessionId else { conn.send(Message(type: .approvalDecision, decision: .fallThrough)); return }
+        guard let sid = m.sessionId, sink?.knows(session: sid) ?? true else {   // unknown session: never auto-approve
+            conn.send(Message(type: .approvalDecision, decision: .fallThrough)); return
+        }
         var tool = m.tool, command = m.command, cwd = m.cwd
         if let p = m.payload, let ev = try? adapter.parse(event: Data(p.utf8)),
            case .needsPermission(let t, let c, let w) = ev { tool = tool ?? t; command = command ?? c; cwd = cwd ?? w }

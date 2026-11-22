@@ -72,6 +72,8 @@ public enum Metrics {
 
 public enum Fonts {
     public static let size: CGFloat = 12.5, small: CGFloat = 11
+    /// Family name for the terminal (the bundled JetBrains Mono, else the system monospaced face).
+    public static var monoFamily: String { monoAvailable ? "JetBrains Mono" : "Menlo" }
     public static var ui: Font { .system(size: size) }
     public static var uiMedium: Font { .system(size: size, weight: .medium) }
     public static var uiSmall: Font { .system(size: small) }

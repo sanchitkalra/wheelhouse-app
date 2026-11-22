@@ -19,7 +19,10 @@ private let log = Logger(subsystem: "app.helm", category: "sessions")
     func shellView(id: String, cwd: String?) -> AnyView
 }
 
-public extension TerminalBackend { func focusedID() -> String? { nil } }
+public extension TerminalBackend {
+    func focusedID() -> String? { nil }
+    func apply(theme: TerminalTheme) {}
+}
 
 /// Creates, launches, resumes and closes agent sessions; owns the live/not-running split and hook bookkeeping.
 @MainActor @Observable
@@ -61,8 +64,13 @@ public final class SessionManager {
     /// App launch: nothing is running yet, so every open session is idle and listed as "Not running".
     public func start(projectIds: [String]) {
         // /rename and the like change the transcript without any hook firing, so also poll (cheap: one mapped search per running session).
+        ticker?.cancel()
         ticker = Task { [weak self] in
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); self?.refresh() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self else { return }
+                await self.refreshTitles()
+            }
         }
         do {
             try store.markAllOpenSessionsDetached(at: now())
@@ -73,10 +81,16 @@ public final class SessionManager {
     public func refresh() {
         for id in Array(sessions.keys) {
             guard var s = (try? store.session(id: id)) ?? nil else { continue }
-            if running.contains(id), let t = adapter(s.agent)?.sessionTitle(for: s), t != s.title {
-                try? store.setSessionTitle(id: id, t); s.title = t   // the agent's own name (/rename) wins
-            }
             sessions[id] = s
+        }
+    }
+    /// The agent's own name (/rename) wins. The transcript search runs off the main actor; only the result is applied here.
+    func refreshTitles() async {
+        let jobs = running.compactMap { id in sessions[id].flatMap { s in adapter(s.agent).map { (s, $0) } } }
+        guard !jobs.isEmpty else { return }
+        let found = await Task.detached(priority: .utility) { jobs.compactMap { s, a in a.sessionTitle(for: s).map { (s.id, $0) } } }.value
+        for (id, t) in found where sessions[id] != nil && sessions[id]?.title != t {
+            try? store.setSessionTitle(id: id, t); sessions[id]?.title = t
         }
     }
 

@@ -31,7 +31,12 @@ final class DaemonSupervisor: @unchecked Sendable {
     func stop() {
         lock.lock(); stopped = true; let p = proc, c = conn; lock.unlock()
         c?.close()
-        if let p, p.isRunning { p.terminate(); p.waitUntilExit() }   // SIGTERM: helmd unlinks its socket
+        if let p, p.isRunning {   // SIGTERM: helmd unlinks its socket; never hang quit on a stuck daemon
+            p.terminate()
+            let deadline = Date().addingTimeInterval(2)
+            while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+            if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+        }
     }
     private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 

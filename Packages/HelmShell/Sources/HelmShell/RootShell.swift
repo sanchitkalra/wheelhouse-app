@@ -10,6 +10,12 @@ public struct RootShell: View {
     public init(model: ShellModel, fixtureContent: Bool = false) { self.model = model; self.fixtureContent = fixtureContent }
 
     public var body: some View {
+        content
+            .onAppear { if !fixtureContent { model.applyTerminalTheme(t) } }
+            .onChange(of: t) { _, new in if !fixtureContent { model.applyTerminalTheme(new) } }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             TitleBarView(model: model)
             GeometryReader { geo in
