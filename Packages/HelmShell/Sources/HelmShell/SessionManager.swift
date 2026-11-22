@@ -1,0 +1,140 @@
+import SwiftUI
+import Observation
+import os
+import HelmCore
+import HelmAgents
+import HelmTerminal
+
+private let log = Logger(subsystem: "app.helm", category: "sessions")
+
+/// What SessionManager needs from the terminal layer (faked in tests).
+@MainActor public protocol TerminalBackend: AnyObject {
+    /// Starts the process; `onExit` gets the exit code when known (nil = surface closed without one).
+    func start(id: String, launch: TerminalLaunch, onExit: @escaping (Int32?) -> Void)
+    func release(id: String)
+    func focus(id: String)
+    func terminalView(id: String) -> AnyView
+    func shellView(id: String, cwd: String?) -> AnyView
+}
+
+/// Creates, launches, resumes and closes agent sessions; owns the live/not-running split and hook bookkeeping.
+@MainActor @Observable
+public final class SessionManager {
+    public private(set) var sessions: [String: Session] = [:]   // open sessions + ones that ended this run (until closed)
+    public private(set) var running: Set<String> = []
+    public private(set) var hooksSeen: Set<String> = []
+    public private(set) var hooksMissing: Set<String> = []     // Claude sessions with no hook event after `hookGrace`
+    public private(set) var hookEvents = 0                     // every push from helmd; the hooks sheet's Verify watches it
+    @ObservationIgnored let store: HelmStore
+    @ObservationIgnored let backend: TerminalBackend
+    @ObservationIgnored private let socketPath: String
+    @ObservationIgnored private let adapter: (AgentID) -> AgentAdapter?
+    @ObservationIgnored private let now: () -> Int
+    @ObservationIgnored private let newID: () -> String
+    @ObservationIgnored private let hookGrace: Duration
+
+    public init(store: HelmStore, backend: TerminalBackend, socketPath: String,
+                adapter: @escaping (AgentID) -> AgentAdapter? = { AgentRegistry.adapter(for: $0) },
+                now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) },
+                newID: @escaping () -> String = { UUID().uuidString }, hookGrace: Duration = .seconds(15)) {
+        self.store = store; self.backend = backend; self.socketPath = socketPath
+        self.adapter = adapter; self.now = now; self.newID = newID; self.hookGrace = hookGrace
+    }
+
+    // MARK: queries
+    public func tabs(for projectId: String) -> [Session] {
+        sessions.values.filter { $0.projectId == projectId }.sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+    }
+    func paneSessions() -> [PaneSession] {
+        sessions.values.map { s in
+            PaneSession(id: s.id, agent: s.agent, title: s.title, state: s.state, parentSessionId: s.parentSessionId,
+                        run: running.contains(s.id) ? .running : (s.endedAt != nil ? .ended : .notRunning))
+        }
+    }
+
+    // MARK: lifecycle
+    /// App launch: nothing is running yet, so every open session is idle and listed as "Not running".
+    public func start(projectIds: [String]) {
+        do {
+            try store.markAllOpenSessionsDetached(at: now())
+            for pid in projectIds { for s in try store.openSessions(projectId: pid) { sessions[s.id] = s } }
+        } catch { log.error("start failed: \(error.localizedDescription, privacy: .public)") }
+    }
+    /// Re-reads tracked sessions (state/title are written by helmd in another process).
+    public func refresh() {
+        for id in Array(sessions.keys) {
+            if let s = (try? store.session(id: id)) ?? nil { sessions[id] = s }
+        }
+    }
+
+    @discardableResult
+    public func newSession(projectId: String, agent: AgentID) -> String? {
+        guard adapter(agent) != nil else { return nil }
+        do {
+            guard let p = try store.project(id: projectId), let r = try store.repo(id: p.repoId) else { return nil }
+            let n = try store.openSessions(projectId: projectId).count + 1
+            let s = Session(id: newID(), projectId: projectId, agent: agent, title: "\(Self.titleBase(agent)) \(n)",
+                            cwd: p.worktreePath ?? r.path, startedAt: now())
+            try store.insert(s)
+            sessions[s.id] = s
+            launch(s) { $0.launchCommand(for: s, helmEnv: env(s)) }
+            return s.id
+        } catch { log.error("newSession failed: \(error.localizedDescription, privacy: .public)"); return nil }
+    }
+
+    public func resume(sessionId id: String) {
+        guard !running.contains(id) else { return }
+        do {
+            try store.reopenSession(id: id, at: now())
+            guard let s = try store.session(id: id), adapter(s.agent) != nil else { return }
+            sessions[id] = s
+            launch(s) { $0.resumeCommand(for: s, helmEnv: env(s)) ?? $0.launchCommand(for: s, helmEnv: env(s)) }
+        } catch { log.error("resume failed: \(error.localizedDescription, privacy: .public)") }
+    }
+
+    /// Closes the tab: kills a running process and ends the row (an already-ended row keeps its end state).
+    public func close(sessionId id: String) {
+        if running.remove(id) != nil { backend.release(id: id) }
+        if let s = sessions[id], s.endedAt == nil { try? store.endSession(id: id, state: .idle, at: now()) }
+        sessions[id] = nil; hooksMissing.remove(id)
+    }
+
+    /// A push from helmd (every one counts as proof that hooks work).
+    public func noteHook(sessionId: String?) {
+        hookEvents += 1
+        if let id = sessionId { hooksSeen.insert(id); hooksMissing.remove(id) }
+    }
+    public func focus(sessionId: String) { if running.contains(sessionId) { backend.focus(id: sessionId) } }
+
+    // MARK: internals
+    static func titleBase(_ a: AgentID) -> String { a == .claude ? "Claude Code" : a == .other ? "Fake agent" : a.rawValue.capitalized }
+    private func env(_ s: Session) -> [String: String] { ["HELM_SESSION_ID": s.id, "HELM_SOCKET": socketPath] }
+
+    private func launch(_ s: Session, _ spec: (AgentAdapter) -> LaunchSpec?) {
+        guard let a = adapter(s.agent), let spec = spec(a) else { return }
+        let id = s.id
+        backend.start(id: id, launch: TerminalLaunch(command: spec.commandLine, cwd: spec.cwd, env: spec.env)) { [weak self] code in
+            MainActor.assumeIsolated { self?.exited(id, code: code) }
+        }
+        running.insert(id)
+        guard s.agent == .claude else { return }
+        Task { [weak self, hookGrace] in
+            try? await Task.sleep(for: hookGrace)
+            guard let self, running.contains(id), !hooksSeen.contains(id) else { return }
+            hooksMissing.insert(id)
+        }
+    }
+
+    /// Child exit: non-zero → error, else idle. ghostty cannot report exit codes on macOS (login wrapper), so an
+    /// `.error` that helmd already stored from SessionEnd(error) is kept too. The tab stays with a "Session ended" placeholder.
+    func exited(_ id: String, code: Int32?) {
+        guard running.remove(id) != nil else { return }
+        do {
+            let stored = try store.session(id: id)?.state
+            let failed = (code ?? 0) != 0 || stored == .error
+            try store.endSession(id: id, state: failed ? .error : .idle, at: now())
+            if let s = try store.session(id: id) { sessions[id] = s }
+        } catch { log.error("endSession failed: \(error.localizedDescription, privacy: .public)") }
+        backend.release(id: id)
+    }
+}

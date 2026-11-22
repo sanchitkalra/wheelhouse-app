@@ -15,6 +15,9 @@ public struct ShellCommands: Commands {
             Button("New Project") { model.newProject() }.keyboardShortcut("n", modifiers: .command)
             Button("New Session") { model.newSession() }.keyboardShortcut("t", modifiers: .command)
         }
+        CommandGroup(after: .help) {
+            Button("Set up hooks…") { model.hooksSheetOpen = true }
+        }
         CommandMenu("Go") {
             Button("Command Bar") { model.openCommandBar() }.keyboardShortcut("k", modifiers: .command)
             Button("Next Needs-You") { model.jumpToNextNeedsYou() }.keyboardShortcut("u", modifiers: .command)

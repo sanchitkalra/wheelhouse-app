@@ -28,6 +28,7 @@ struct CenterView: View {
     var body: some View {
         VStack(spacing: 0) {
             tabStrip
+            if model.hooksBannerVisible { HooksBanner { model.hooksSheetOpen = true } }
             GeometryReader { geo in
                 VStack(spacing: 0) {
                     SplitView(layout: $model.center, sessions: all, fixtureContent: fixtureContent, actions: actions)
@@ -40,13 +41,14 @@ struct CenterView: View {
         }
         .background(t.terminal.color)
         .onChange(of: model.center.selected) { _, new in if model.selectedTab != new { model.select(tab: new) } }
+        .onChange(of: model.center.focusedPane) { _, _ in model.focusSelectedTerminal() }
         .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
         .onAppear { if model.layout.dockOpen { ensureShell() } }
     }
 
     /// Dock cwd = the selected project's worktree (fixture: the canvas path).
     private var dockPath: String? {
-        fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedProject?.row.project.worktreePath
+        fixtureContent ? "~/code/payments-service-kyc-retry" : model.selectedCwd
     }
     private func ensureShell() { if !fixtureContent && dock.tabs.isEmpty { dock.add() } }
     private var shellActions: CenterActions {
@@ -83,7 +85,7 @@ struct CenterView: View {
     private var menu: some View {
         Menu {
             ForEach(actions.agents, id: \.self) { a in
-                Button("New \(a.displayName) session") { (actions.onNewSession ?? { _ in model.newSession() })(a) }
+                Button(a == .other ? "Fake agent (test)" : "New \(a.displayName) session") { (actions.onNewSession ?? { _ in model.newSession() })(a) }
             }
         } label: { plusLabel }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

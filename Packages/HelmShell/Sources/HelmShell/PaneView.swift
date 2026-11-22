@@ -17,12 +17,12 @@ extension StaticSession {
 /// Callbacks and terminal-view builders the centre area needs. Views never talk to sessions/ghostty directly:
 /// the app injects `terminal` (a view hosting a HelmTerminal surface) and receives intents back.
 struct CenterActions {
-    var terminal: (_ sessionID: String) -> AnyView = { _ in AnyView(EmptyView()) }
-    var dockTerminal: (_ shellID: String, _ cwd: String?) -> AnyView = { _, _ in AnyView(EmptyView()) }
+    var terminal: @MainActor (_ sessionID: String) -> AnyView = { _ in AnyView(EmptyView()) }
+    var dockTerminal: @MainActor (_ shellID: String, _ cwd: String?) -> AnyView = { _, _ in AnyView(EmptyView()) }
     var agents: [AgentID] = [.claude]
-    var onNewSession: ((AgentID) -> Void)?
-    var onResume: (String) -> Void = { _ in }
-    var onCloseTab: (CenterTab) -> Void = { _ in }
+    var onNewSession: (@MainActor (AgentID) -> Void)?
+    var onResume: @MainActor (String) -> Void = { _ in }
+    var onCloseTab: @MainActor (CenterTab) -> Void = { _ in }
     var onNewShell: () -> Void = {}
     var onCloseShell: (String) -> Void = { _ in }
 }

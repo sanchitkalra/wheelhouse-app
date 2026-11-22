@@ -340,8 +340,11 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
         #expect(p.wait("s1", "state", "working"))
         p.hook(hookPayload("PostToolUse", ["tool_name": "Edit", "tool_input": ["file_path": "/w/a.swift", "new_string": "BODY"]]))
         p.hook(hookPayload("Stop")); #expect(p.wait("s1", "state", "done"))
+        let fe = p.rows("SELECT payload_json FROM session_events WHERE kind LIKE '%file%'")
+        #expect(fe.count == 1 && fe[0][0] != "NULL", "file edits are recorded with a {file} payload")
         for row in p.rows("SELECT payload_json FROM session_events WHERE kind LIKE '%Post%' OR kind LIKE '%file%' OR kind LIKE '%File%'") where row[0] != "NULL" {
-            #expect(row[0].contains("/w/a.swift") && !row[0].contains("BODY"))
+            let obj = try #require(JSONSerialization.jsonObject(with: Data(row[0].utf8)) as? [String: Any]) // slashes may be escaped in raw text
+            #expect(obj["file"] as? String == "/w/a.swift" && !row[0].contains("BODY"))
         }
     }
 

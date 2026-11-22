@@ -7,9 +7,10 @@ let args = Array(CommandLine.arguments.dropFirst())
 guard let scriptPath = args.first, let text = try? String(contentsOfFile: scriptPath, encoding: .utf8) else {
     FileHandle.standardError.write(Data("usage: fake-agent <script.jsonl> [--hook path]\n".utf8)); exit(2)
 }
-let selfDir = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
+let selfDir = (Bundle.main.executablePath ?? CommandLine.arguments[0] as String) as NSString // argv[0] is "-fake-agent" under login(1)
+let selfDirPath = selfDir.deletingLastPathComponent
 let hook = args.firstIndex(of: "--hook").map { args[$0 + 1] } ?? ProcessInfo.processInfo.environment["HELM_HOOK"]
-    ?? (selfDir.isEmpty ? "." : selfDir) + "/helm-hook"
+    ?? (selfDirPath.isEmpty ? "." : selfDirPath) + "/helm-hook"
 let agentSession = UUID().uuidString
 let cwd = FileManager.default.currentDirectoryPath
 

@@ -66,7 +66,7 @@ public final class ShellModel {
     public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() } } }
     public var snapshot: SidebarSnapshot
     public var now: Int
-    public var selectedProjectID: String?
+    public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { syncTabs(selectFirst: true) } } }
     public var selectedTab: CenterTab
     public var section = "projects"
     public var collapsedRepos: Set<String> = []
@@ -75,11 +75,13 @@ public final class ShellModel {
     public private(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
+    public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
+    public var hooksSheetOpen = false
     @ObservationIgnored var resizing = false   // true during a divider drag; persist on end
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var needsCursor = -1
     @ObservationIgnored private var observation: AnyObject?
-    @ObservationIgnored private var store: HelmStore?
+    @ObservationIgnored var store: HelmStore?
 
     public init(defaults: UserDefaults = .standard, sessions: [StaticSession] = [], snapshot: SidebarSnapshot = SidebarSnapshot(groups: [], needsYou: [], todos: []),
                 now: Int = Int(Date().timeIntervalSince1970)) {
@@ -110,7 +112,7 @@ public final class ShellModel {
         if !readerVisible { setReader(open: true); layout.readerFocus = true } else { layout.readerFocus.toggle() }
     }
     private func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
-    public func select(tab: CenterTab) { center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false } }
+    public func select(tab: CenterTab) { center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false }; focusSelectedTerminal() }
 
     // MARK: selection / data
     public func select(projectID: String) {
@@ -126,8 +128,10 @@ public final class ShellModel {
         let items = snapshot.needsYou
         guard !items.isEmpty else { return nil }
         needsCursor = (needsCursor + 1) % items.count
-        select(projectID: items[needsCursor].projectId)
-        return items[needsCursor].projectId
+        let item = items[needsCursor]
+        select(projectID: item.projectId)
+        if manager?.sessions[item.id] != nil { select(tab: .session(item.id)) }   // the waiting session's tab, terminal focused
+        return item.projectId
     }
     public func apply(_ s: SidebarSnapshot, now: Int = Int(Date().timeIntervalSince1970)) {
         snapshot = s; self.now = now
@@ -136,11 +140,19 @@ public final class ShellModel {
 
     // MARK: stubs (real behaviour: M5 / later)
     public func newProject() { lastCommand = "newProject" }
-    public func newSession() { lastCommand = "newSession" }
+    public func newSession() { lastCommand = "newSession"; startSession(agent: .claude) }
     public func openCommandBar() { lastCommand = "commandBar" }
     public func splitCenter() { lastCommand = "split"; center.toggleSplit(); select(tab: center.selected) }
 
     // MARK: store
+    /// Re-reads the store (helmd writes from another process, so GRDB observation alone misses it).
+    public func refresh() {
+        guard let store else { return }
+        do { apply(try store.sidebarSnapshot(now: Int(Date().timeIntervalSince1970))) }
+        catch { log.error("refresh failed: \(error.localizedDescription, privacy: .public)") }
+        manager?.refresh()
+        syncTabs()
+    }
     /// Loads and then observes the store; changes refresh the UI.
     public func attach(store: HelmStore) {
         self.store = store

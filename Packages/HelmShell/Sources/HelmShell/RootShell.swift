@@ -21,7 +21,7 @@ public struct RootShell: View {
                         SidebarView(model: model, scrolls: !fixtureContent).frame(width: model.layout.sidebarWidth)
                         PaneDivider(model: model, width: $model.layout.sidebarWidth, range: ShellLayout.sidebarRange, grows: 1, label: "Sidebar width")
                     }
-                    CenterView(model: model, fixtureContent: fixtureContent).frame(minWidth: 320, maxWidth: .infinity)
+                    CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActions).frame(minWidth: 320, maxWidth: .infinity)
                     if model.readerVisible {
                         if model.readerFocused { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
                         else { PaneDivider(model: model, width: $model.layout.readerWidth, range: ShellLayout.readerRange, grows: -1, label: "Reader width") }
@@ -35,6 +35,7 @@ public struct RootShell: View {
             StatusBarView(model.statusInfo(fixture: fixtureContent))
         }
         .background(t.chrome.color)
+        .sheet(isPresented: $model.hooksSheetOpen) { HooksSheet(manager: model.manager) { model.hooksSheetOpen = false } }
     }
 }
 
@@ -42,7 +43,13 @@ extension ShellModel {
     /// Fixture (snapshots) shows the canvas sample; live shows only what the selected project really has.
     func statusInfo(fixture: Bool) -> StatusBarInfo {
         let p = selectedProject
-        guard fixture else { return StatusBarInfo(repo: p?.repo.name, branch: p?.row.project.branch) }
+        guard fixture else {   // repo · branch · agent · session·state (model/tokens/cost: no source yet)
+            var info = StatusBarInfo(repo: p?.repo.name, branch: p?.row.project.branch)
+            if case .session(let id) = center.selected, let s = manager?.sessions[id] {
+                info.agent = s.agent; info.sessionTitle = s.title; info.state = s.state; info.stateText = s.state.rawValue
+            }
+            return info
+        }
         return StatusBarInfo(repo: p?.repo.name, branch: "kyc-retry-backoff", ahead: 2, agent: .claude, model: "opus",
                       sessionTitle: "Implement retry", state: .waiting, stateText: "permission", tokens: "48.2k tokens", cost: "$0.61")
     }

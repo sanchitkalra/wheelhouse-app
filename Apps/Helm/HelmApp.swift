@@ -1,6 +1,7 @@
 import SwiftUI
 import os
 import HelmCore
+import HelmIPC
 import HelmShell
 import HelmUI
 
@@ -11,12 +12,41 @@ private let log = Logger(subsystem: "app.helm", category: "app")
 @main
 struct HelmApp: App {
     @State private var model: ShellModel
+    private let supervisor: DaemonSupervisor
 
     init() {
         let m = ShellModel()
-        do { m.attach(store: try HelmStore(path: Self.dbPath())) }   // attach once, here
+        let db = Self.dbPath(), socket = Self.socketPath()
+        do { m.attach(store: try HelmStore(path: db)) }   // attach once, here
         catch { log.error("could not open store: \(error.localizedDescription, privacy: .public)") }   // app keeps running, empty
+        setenv("HELM_FAKE_AGENT", Helpers.path("fake-agent"), 0)   // FakeAgentAdapter reads it; an explicit env value wins
+        setenv("HELM_HOOK", Helpers.path("helm-hook"), 0)   // fake-agent runs under `login -l` (argv[0] gets a "-"), so it cannot find helm-hook next to itself
+        m.enableSessions(socketPath: socket)
+        let helmd = ProcessInfo.processInfo.environment["HELM_HELMD"].flatMap { $0.isEmpty ? nil : $0 } ?? Helpers.path("helmd")
+        supervisor = DaemonSupervisor(helmd: helmd, db: db, socket: socket,
+                                      onRefresh: { Task { @MainActor in m.refresh() } },
+                                      onHook: { id in Task { @MainActor in m.manager?.noteHook(sessionId: id) } })
+        supervisor.start()
+        #if DEBUG
+        if let n = ProcessInfo.processInfo.environment["HELM_DEBUG_AUTOSTART"].flatMap(Int.init) {   // e2e: N fake-agent sessions in the first project
+            for _ in 0..<max(0, min(n, 9)) { m.startSession(agent: .other) }
+        }
+        #endif
         _model = State(initialValue: m)
+    }
+
+    /// Debug builds use an app-support dir of their own (0700) so they never meet a release helmd; HELM_SOCKET overrides.
+    private static func socketPath() -> String {
+        if let p = ProcessInfo.processInfo.environment["HELM_SOCKET"], !p.isEmpty { return p }
+        #if DEBUG
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let dir = base.appendingPathComponent("Helm-debug", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return dir.appendingPathComponent("helmd.sock").path
+        #else
+        return IPC.socketPath()
+        #endif
     }
 
     /// HELM_DB overrides; Debug builds use a separate file so sample data never touches the real DB.
@@ -44,10 +74,22 @@ struct HelmApp: App {
             #if DEBUG
             CommandMenu("Debug") {
                 Button("Load sample data") { model.loadSampleData() }
+                Button("Add project from folder…") { Self.pickFolder { model.addProject(fromFolder: $0) } }
             }
             #endif
         }
     }
+}
+
+extension HelmApp {
+    #if DEBUG
+    static func pickFolder(_ done: (URL) -> Void) {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false
+        p.prompt = "Add project"
+        if p.runModal() == .OK, let u = p.url { done(u) }
+    }
+    #endif
 }
 
 /// Keeps the traffic lights over the custom title bar. Dragging is handled by the title bar view itself.

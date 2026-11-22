@@ -1,0 +1,135 @@
+import Testing
+import SwiftUI
+import Foundation
+import HelmCore
+import HelmAgents
+import HelmTerminal
+@testable import HelmShell
+
+@MainActor final class FakeBackend: TerminalBackend {
+    var started: [(id: String, launch: TerminalLaunch)] = []
+    var exits: [String: (Int32?) -> Void] = [:]
+    var released: [String] = [], focused: [String] = []
+    func start(id: String, launch: TerminalLaunch, onExit: @escaping (Int32?) -> Void) { started.append((id, launch)); exits[id] = onExit }
+    func release(id: String) { released.append(id) }
+    func focus(id: String) { focused.append(id) }
+    func terminalView(id: String) -> AnyView { AnyView(EmptyView()) }
+    func shellView(id: String, cwd: String?) -> AnyView { AnyView(EmptyView()) }
+}
+
+@MainActor
+struct SessionManagerTests {
+    let store: HelmStore, backend = FakeBackend()
+    var n = 0
+    init() throws {
+        store = try HelmStore(path: nil)
+        try store.insert(Repo(id: "r", name: "repo", path: "/code/repo", createdAt: 1))
+        try store.insert(Project(id: "p", repoId: "r", name: "proj", createdAt: 1, lastActiveAt: 1))
+        try store.insert(Project(id: "pw", repoId: "r", name: "wt", worktreePath: "/code/wt", createdAt: 1, lastActiveAt: 1))
+    }
+    func manager(grace: Duration = .seconds(60)) -> SessionManager {
+        var i = 0
+        return SessionManager(store: store, backend: backend, socketPath: "/tmp/h.sock",
+                              adapter: { ($0 == .claude ? ClaudeCodeAdapter(environment: [:]) : FakeAgentAdapter(environment: ["HELM_FAKE_AGENT": "/h/fake-agent"])) as AgentAdapter },
+                              now: { 100 }, newID: { i += 1; return "s\(i)" }, hookGrace: grace)
+    }
+
+    @Test func launchSpecAndRow() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "pw", agent: .claude))
+        let s = try #require(try store.session(id: id))
+        #expect(s.title == "Claude Code 1" && s.cwd == "/code/wt" && s.state == .idle && s.endedAt == nil)
+        let l = try #require(backend.started.first).launch
+        #expect(l.command == "claude" && l.cwd == "/code/wt")
+        #expect(l.env["HELM_SESSION_ID"] == id && l.env["HELM_SOCKET"] == "/tmp/h.sock")
+        let f = try #require(m.newSession(projectId: "p", agent: .other))   // no worktree: repo path
+        #expect(try store.session(id: f)?.title == "Fake agent 1")   // n = open sessions in that project + 1
+        #expect(try store.session(id: f)?.cwd == "/code/repo")
+        #expect(backend.started[1].launch.command == "/h/fake-agent")
+        #expect(m.running == [id, f])
+    }
+
+    @Test func exitStates() throws {
+        let m = manager()
+        let ok = try #require(m.newSession(projectId: "p", agent: .other)), bad = try #require(m.newSession(projectId: "p", agent: .other))
+        backend.exits[ok]?(0); backend.exits[bad]?(1)
+        #expect(try store.session(id: ok)?.state == .idle)
+        #expect(try store.session(id: ok)?.endedAt == 100)
+        #expect(try store.session(id: bad)?.state == .error)
+        #expect(m.running.isEmpty)
+        #expect(m.paneSessions().first { $0.id == bad }?.run == .ended && backend.released.sorted() == [bad, ok].sorted())
+        let hd = try #require(m.newSession(projectId: "p", agent: .other))   // code unknown, helmd stored error from SessionEnd
+        try store.setSessionState(id: hd, state: .error, reason: nil, at: 100)
+        backend.exits[hd]?(nil)
+        #expect(try store.session(id: hd)?.state == .error)
+        backend.exits[bad]?(1)   // second exit report is ignored
+        #expect(backend.released.count == 3)
+    }
+
+    @Test func resumeUsesAgentSessionIdElseFreshLaunch() throws {
+        let m = manager()
+        let c = try #require(m.newSession(projectId: "p", agent: .claude))
+        try store.setAgentSessionId(id: c, "abc")
+        backend.exits[c]?(0)
+        m.resume(sessionId: c)
+        #expect(backend.started.last?.launch.command == "claude --resume abc")
+        #expect(try store.session(id: c)?.endedAt == nil)
+        let f = try #require(m.newSession(projectId: "p", agent: .other))
+        backend.exits[f]?(0)
+        m.resume(sessionId: f)   // fake agent is not resumable: fresh launch
+        #expect(backend.started.last?.launch.command == "/h/fake-agent" && m.running.contains(f))
+        let before = backend.started.count
+        m.resume(sessionId: f)   // already running: no-op
+        #expect(backend.started.count == before)
+    }
+
+    @Test func launchListsOpenSessionsDetached() throws {
+        try store.insert(Session(id: "o1", projectId: "p", title: "A", cwd: "/", state: .working, startedAt: 5))
+        try store.insert(Session(id: "o2", projectId: "p", title: "B", cwd: "/", state: .waiting, startedAt: 6))
+        try store.insert(Session(id: "gone", projectId: "p", title: "C", cwd: "/", startedAt: 1, endedAt: 2))
+        let m = manager()
+        m.start(projectIds: ["p"])
+        #expect(m.tabs(for: "p").map(\.id) == ["o1", "o2"] && m.tabs(for: "p").allSatisfy { $0.state == .idle })
+        #expect(m.paneSessions().allSatisfy { $0.run == .notRunning } && backend.started.isEmpty)
+    }
+
+    @Test func closeEndsRowAndKills() throws {
+        let m = manager()
+        let id = try #require(m.newSession(projectId: "p", agent: .other))
+        m.close(sessionId: id)
+        #expect(m.sessions[id] == nil && backend.released == [id])
+        #expect(try store.session(id: id)?.endedAt == 100)
+    }
+
+    @Test func hookBannerAfterGraceUnlessEventSeen() async throws {
+        let m = manager(grace: .milliseconds(30))
+        let a = try #require(m.newSession(projectId: "p", agent: .claude)), b = try #require(m.newSession(projectId: "p", agent: .claude))
+        m.noteHook(sessionId: b)
+        for _ in 0..<100 where m.hooksMissing.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(m.hooksMissing == [a] && m.hooksSeen == [b] && m.hookEvents == 1)
+        m.noteHook(sessionId: a)
+        #expect(m.hooksMissing.isEmpty)
+    }
+
+    @Test func modelRefreshAndSessionTabs() async throws {
+        let d = UserDefaults(suiteName: "helm.test.\(UUID().uuidString)") ?? .standard
+        let model = ShellModel(defaults: d)
+        model.attach(store: store)
+        #expect(model.snapshot.liveCount == 2)
+        try store.insert(Project(id: "p3", repoId: "r", name: "late", createdAt: 1, lastActiveAt: 9))
+        model.refresh()
+        #expect(model.snapshot.liveCount == 3)
+        model.attach(manager: manager())
+        model.select(projectID: "p")
+        model.startSession(agent: .other)
+        let id = try #require(backend.started.first?.id)
+        #expect(model.center.selected == .session(id) && model.center.tabs.contains(.session(id)))
+        try store.setSessionState(id: id, state: .waiting, reason: "Permission · ls", at: 101)   // helmd writes elsewhere
+        model.refresh()
+        #expect(model.manager?.sessions[id]?.state == .waiting && model.snapshot.needsYou.first?.id == id)
+        #expect(model.statusInfo(fixture: false).state == .waiting)
+        model.select(projectID: "pw")   // other project: its tabs only; terminal keeps running
+        #expect(!model.center.tabs.contains(.session(id)) && model.manager?.running.contains(id) == true)
+        #expect(model.jumpToNextNeedsYou() == "p" && model.center.selected == .session(id))
+    }
+}
