@@ -30,6 +30,7 @@ public final class SessionManager {
     public private(set) var hooksMissing: Set<String> = []     // Claude sessions with no hook event after `hookGrace`
     public private(set) var hookEvents = 0                     // every push from helmd; the hooks sheet's Verify watches it
     @ObservationIgnored let store: HelmStore
+    @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored let backend: TerminalBackend
     @ObservationIgnored private let socketPath: String
     @ObservationIgnored private let adapter: (AgentID) -> AgentAdapter?
@@ -59,6 +60,10 @@ public final class SessionManager {
     // MARK: lifecycle
     /// App launch: nothing is running yet, so every open session is idle and listed as "Not running".
     public func start(projectIds: [String]) {
+        // /rename and the like change the transcript without any hook firing, so also poll (cheap: one mapped search per running session).
+        ticker = Task { [weak self] in
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); self?.refresh() }
+        }
         do {
             try store.markAllOpenSessionsDetached(at: now())
             for pid in projectIds { for s in try store.openSessions(projectId: pid) { sessions[s.id] = s } }
