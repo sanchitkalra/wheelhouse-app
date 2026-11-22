@@ -93,8 +93,9 @@ struct CenterView: View {
         HStack(spacing: 0) {
             tab(.project, label: "Project") { Image(systemName: "square.stack.3d.up").font(Fonts.icon(11)); Text("Project") }
             ForEach(model.viewedArchivedID != nil ? [] : all.filter { !$0.isSubagent && model.center.tabs.contains(.session($0.id)) }) { s in
-                tab(.session(s.id), label: "\(s.agent.displayName) \(s.title), \(s.state.spokenLabel)") {
+                tab(.session(s.id), label: "\(s.agent.displayName) \(s.title), \(s.state.spokenLabel)\(s.bypass ? ", bypass permissions" : "")") {
                     AgentChip(s.agent); Text(s.title); StateGlyph(s.state)
+                    if s.bypass { Image(systemName: "exclamationmark.shield").font(Fonts.icon(10)).foregroundStyle(t.error.color).help("Started with permissions bypassed") }
                 }
             }
             if model.viewedArchivedID == nil { newSessionMenu }
@@ -114,14 +115,9 @@ struct CenterView: View {
         else { menu }
     }
 
-    private var menu: some View {
-        Menu {
-            ForEach(actions.agents, id: \.self) { a in
-                Button(a == .other ? "Fake agent (test)" : "New \(a.displayName) session") { (actions.onNewSession ?? { _ in model.newSession() })(a) }
-            }
-        } label: { plusLabel }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("New session  ⌘T").accessibilityLabel("New session")
+    private var menu: some View {   // the picker, not a menu: it lists installed agents and the bypass choice
+        Button { actions.onOpenPicker() } label: { plusLabel }
+            .buttonStyle(.plain).help("New session  ⌘T").accessibilityLabel("New session")
     }
 
     private func tab<C: View>(_ id: CenterTab, label: String, @ViewBuilder _ content: () -> C) -> some View {

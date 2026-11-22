@@ -1,5 +1,6 @@
 import SwiftUI
 import HelmCore
+import HelmAgents
 import HelmTerminal
 import HelmUI
 
@@ -9,6 +10,7 @@ extension ShellModel {
         guard let store else { return }
         let m = SessionManager(store: store, backend: backend ?? HostBackend(), socketPath: socketPath)
         attach(manager: m)
+        Task { installedAgents = await AgentInstalls.detect() }
     }
     func attach(manager m: SessionManager) {
         manager = m
@@ -30,10 +32,10 @@ extension ShellModel {
     }
 
     /// ⌘T / `+` menu: new session in the selected project, tab selected and terminal focused.
-    public func startSession(agent: AgentID) {
+    public func startSession(agent: AgentID, mode: LaunchMode = .normal) {
         guard viewedArchivedID == nil else { return }
         if unsafeToStartSessions { select(tab: .project); return }   // the banner explains the fix
-        guard let m = manager, let pid = selectedProjectID, let id = m.newSession(projectId: pid, agent: agent) else { return }
+        guard let m = manager, let pid = selectedProjectID, let id = m.newSession(projectId: pid, agent: agent, mode: mode) else { return }
         syncTabs()
         select(tab: .session(id))
     }
@@ -99,10 +101,8 @@ extension ShellModel {
         a.dockTerminal = { shell, cwd in
             m.backend.shellView(id: "dock:\(self.selectedProjectID ?? ""):\(shell)", cwd: cwd)
         }
-        #if DEBUG
-        a.agents = [.claude, .other]
-        #endif
         a.onNewSession = { agent in self.startSession(agent: agent) }
+        a.onOpenPicker = { self.openAgentPicker() }
         a.onResume = { id in self.resumeSession(id) }
         a.onCloseTab = { tab in self.closeSession(tab) }
         a.onDockEmpty = { self.focusSelectedTerminal() }

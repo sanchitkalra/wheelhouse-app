@@ -47,6 +47,10 @@ public struct RootShell: View {
         }
         .background(t.chrome.color)
         .sheet(isPresented: $model.hooksSheetOpen) { HooksSheet(manager: model.manager) { model.hooksSheetOpen = false } }
+        .sheet(isPresented: $model.agentPickerOpen, onDismiss: { model.focusSelectedTerminal() }) {
+            AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.selectedProject?.row.project.name,
+                             onChoose: { model.chooseAgent($0, bypass: $1) }, onCancel: { model.agentPickerOpen = false })
+        }
         .sheet(item: $model.newProjectSheet) { m in
             NewProjectSheet(model: m, onCancel: { model.newProjectSheet = nil }, onCreated: { model.finishNewProject($0) })
         }

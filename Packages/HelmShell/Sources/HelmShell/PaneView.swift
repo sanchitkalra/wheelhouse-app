@@ -7,6 +7,7 @@ struct PaneSession: Identifiable, Equatable {
     enum Run: Equatable { case running, notRunning, ended }
     var id: String, agent: AgentID, title: String, state: SessionState
     var branch: String?, parentSessionId: String?, run: Run = .running
+    var bypass = false   // started in bypass-permissions mode
     var isSubagent: Bool { parentSessionId != nil }
 }
 
@@ -21,6 +22,7 @@ struct CenterActions {
     var dockTerminal: @MainActor (_ shellID: String, _ cwd: String?) -> AnyView = { _, _ in AnyView(EmptyView()) }
     var agents: [AgentID] = [.claude]
     var onNewSession: (@MainActor (AgentID) -> Void)?
+    var onOpenPicker: @MainActor () -> Void = {}
     var onResume: @MainActor (String) -> Void = { _ in }
     var onCloseTab: @MainActor (CenterTab) -> Void = { _ in }
     var onNewShell: () -> Void = {}

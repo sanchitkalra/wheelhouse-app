@@ -31,6 +31,7 @@ public final class SessionManager {
     public private(set) var running: Set<String> = []
     public private(set) var hooksSeen: Set<String> = []
     public private(set) var hooksMissing: Set<String> = []     // Claude sessions with no hook event after `hookGrace`
+    public private(set) var bypass: Set<String> = []          // sessions started in bypass-permissions mode (shown on the tab)
     public private(set) var hookEvents = 0                     // every push from helmd; the hooks sheet's Verify watches it
     @ObservationIgnored let store: HelmStore
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -56,7 +57,8 @@ public final class SessionManager {
     func paneSessions() -> [PaneSession] {
         sessions.values.map { s in
             PaneSession(id: s.id, agent: s.agent, title: s.title, state: s.state, parentSessionId: s.parentSessionId,
-                        run: running.contains(s.id) ? .running : (s.endedAt != nil ? .ended : .notRunning))
+                        run: running.contains(s.id) ? .running : (s.endedAt != nil ? .ended : .notRunning),
+                        bypass: bypass.contains(s.id) && running.contains(s.id))
         }
     }
 
@@ -95,7 +97,7 @@ public final class SessionManager {
     }
 
     @discardableResult
-    public func newSession(projectId: String, agent: AgentID) -> String? {
+    public func newSession(projectId: String, agent: AgentID, mode: LaunchMode = .normal) -> String? {
         guard adapter(agent) != nil else { return nil }
         do {
             guard let p = try store.project(id: projectId), let r = try store.repo(id: p.repoId) else { return nil }
@@ -104,7 +106,8 @@ public final class SessionManager {
                             cwd: p.worktreePath ?? r.path, startedAt: now())
             try store.insert(s)
             sessions[s.id] = s
-            launch(s) { $0.launchCommand(for: s, helmEnv: env(s)) }
+            if mode == .bypassPermissions { bypass.insert(s.id) }   // this run only: a resume starts with normal prompts
+            launch(s) { $0.launchCommand(for: s, helmEnv: env(s), mode: mode) }
             return s.id
         } catch { log.error("newSession failed: \(error.localizedDescription, privacy: .public)"); return nil }
     }

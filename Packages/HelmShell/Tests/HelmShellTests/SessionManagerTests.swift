@@ -152,12 +152,27 @@ struct SessionManagerTests {
         model.selectTab(number: 2); #expect(model.dockCommand.kind == .select(2) && model.center.selected == .project)
         model.closeCurrent(); #expect(model.dockCommand.kind == .close)
         backend.focusedTerminal = nil
-        model.newSession(); #expect(backend.started.count == 1)
+        model.newSession(); #expect(model.agentPickerOpen && backend.started.isEmpty)   // agent focused: ⌘T opens the picker, starts nothing yet
         model.reopenClosedSession(); #expect(model.dockCommand.kind != .reopen)   // agent focused: reopens an agent session, not a shell
         backend.focusedTerminal = "dock:p:shell-1"
         model.reopenClosedSession(); #expect(model.dockCommand.kind == .reopen)   // dock focused: reopens a shell
         backend.focusedTerminal = nil
         let t = model.dockFocusTick; model.layout.dockOpen = false
         model.toggleDock(); #expect(model.layout.dockOpen && model.dockFocusTick == t + 1)   // ⌘J into the dock moves focus there
+    }
+
+    /// Picker: normal start has no bypass flag; bypass adds Claude's flag; agents without a bypass mode never get one.
+    @Test func pickerStartsNormalOrBypass() throws {
+        let model = ShellModel(defaults: UserDefaults(suiteName: "helm.test.\(UUID().uuidString)") ?? .standard)
+        model.attach(store: store); model.attach(manager: manager()); model.select(projectID: "p")
+        #expect(model.pickerAgents.isEmpty && model.agentsStillLooking)
+        model.installedAgents = [.claude: "/bin/claude", .pi: "/bin/pi"]
+        #expect(model.pickerAgents.map(\.id) == [.claude, .pi] || model.pickerAgents.first?.id == .claude)
+        model.chooseAgent(.claude, bypass: false)
+        #expect(backend.started.last?.launch.command == "claude" && model.manager?.bypass.isEmpty == true)
+        model.chooseAgent(.claude, bypass: true)
+        #expect(backend.started.last?.launch.command == "claude --dangerously-skip-permissions" && model.manager?.bypass.count == 1)
+        model.chooseAgent(.pi, bypass: true)   // pi has no bypass: starts normally, and is not marked bypass
+        #expect(backend.started.last?.launch.command.contains("dangerously") == false && model.manager?.bypass.count == 1)
     }
 }

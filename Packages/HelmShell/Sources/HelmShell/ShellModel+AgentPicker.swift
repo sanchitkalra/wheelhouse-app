@@ -1,0 +1,48 @@
+import Foundation
+import HelmCore
+import HelmAgents
+
+/// One row of the new-session picker.
+public struct PickerAgent: Identifiable, Equatable, Sendable {
+    public var id: AgentID
+    public var name: String, path: String
+    public var supportsBypass: Bool
+    /// What bypass means for this agent, shown next to the bypass button.
+    public var bypassNote: String
+}
+
+extension ShellModel {
+    /// Installed agents Helm can start, in a fixed order (Claude Code, Codex, Pi; the fake agent in debug builds).
+    public var pickerAgents: [PickerAgent] {
+        var rows: [PickerAgent] = []
+        for id in [AgentID.claude, .codex, .pi] {
+            guard let path = installedAgents?[id], let a = AgentRegistry.adapter(for: id) else { continue }
+            rows.append(PickerAgent(id: id, name: a.displayName, path: path, supportsBypass: a.supportsBypass, bypassNote: Self.bypassNote(id)))
+        }
+        #if DEBUG
+        if installedAgents != nil { rows.append(PickerAgent(id: .other, name: "Fake agent (test)", path: "built in", supportsBypass: false, bypassNote: "")) }
+        #endif
+        return rows
+    }
+    public var agentsStillLooking: Bool { installedAgents == nil }
+
+    static func bypassNote(_ id: AgentID) -> String {
+        switch id {
+        case .claude: "Skips all permission prompts"
+        case .codex: "Skips approvals and the sandbox"
+        default: ""
+        }
+    }
+
+    /// ⌘T / `+`: ask which agent. Archived projects and unsafe states are handled by `startSession`.
+    public func openAgentPicker() {
+        guard manager != nil, viewedArchivedID == nil else { return }
+        agentPickerOpen = true
+    }
+    /// Picker choice: close the sheet, start the session. Bypass is only honoured for agents that have it.
+    public func chooseAgent(_ id: AgentID, bypass: Bool) {
+        agentPickerOpen = false
+        let ok = bypass && pickerAgents.first { $0.id == id }?.supportsBypass == true
+        startSession(agent: id, mode: ok ? .bypassPermissions : .normal)
+    }
+}
