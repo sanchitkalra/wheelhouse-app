@@ -18,12 +18,14 @@ struct NewProjectSheet: View {
             }
             .padding(.bottom, 16)
             Group {
-                switch model.step {
+                if model.resolvingContext { Text("Looking at the repository…").font(Fonts.uiSmall).foregroundStyle(t.muted.color) }
+                else { switch model.step {
                 case .repo: RepoStep(model: model)
                 case .name: NameStep(model: model, submit: next)
                 case .worktree: WorktreeStep(model: model)
-                }
+                } }
             }
+            .task { await model.begin() }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             footer
         }
@@ -52,6 +54,13 @@ private struct NameStep: View {
     @FocusState private var focused: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.showsRepoLine, let r = model.repo {
+                HStack(spacing: 4) {
+                    Text("Repository: \(r.name) ·").font(Fonts.uiSmall).foregroundStyle(t.secondary.color).lineLimit(1)
+                    Button("Change") { model.back() }.buttonStyle(.plain).font(Fonts.uiSmall).foregroundStyle(t.accent.color)
+                        .help("Choose a different repository").accessibilityLabel("Change repository")
+                }.padding(.bottom, 4)
+            }
             Text("Project name").font(Fonts.uiSmall).foregroundStyle(t.secondary.color)
             TextField("Project name", text: $model.name).textFieldStyle(.plain).font(Fonts.ui).foregroundStyle(t.text.color)
                 .padding(.horizontal, 8).frame(height: 30).background(FieldBackground())

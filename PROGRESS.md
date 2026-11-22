@@ -41,3 +41,8 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Todos: full text wraps, project chip (default selected project, changeable), "→ project". Archive: header button, sidebar right-click, ⌃⌘A, any live project; ArchiveView overlay (search, ↑↓/↩, resume). Picker: ⌘↩ = bypass. "Resume last" hidden when nothing to resume. Rename poll re-reads rows each tick.
 - App icon fixed (earlier set was blank: the padded wrapper used an external image ref); beacon shows in the Dock.
 - Tests: HelmCore 193, HelmShell 165, HelmAgents 31, HelmIPC 43, HelmUI 7.
+
+## M4c — review round 2 (2026-11-22) — built, awaiting review
+- Destructive confirmations are token-styled ConfirmSheets (no more red-on-red system alerts; ↩ never confirms a destructive action). Debug ▸ Remove sample data (DEBUG only, sample ids only). Archive list lazy with per-repo cap.
+- Two-level (repo → project) searchable picker for todo project chips + "New project…". Todo ▶ / "Run todo" / ⌘↩: linked → agent picker for that project with the todo text as first prompt (prompt bound to that project); unlinked → "Run in which project?"; archived → Resume. New-project sheet skips the repo step when a repo is known ("Repository: X · Change").
+- Known gaps: ConfirmSheet ↩/⌘↩/esc defaults untested (harness cannot deliver key equivalents); confirmation state for remove/clear/delete lives in view @State; archive expansion is view-local.

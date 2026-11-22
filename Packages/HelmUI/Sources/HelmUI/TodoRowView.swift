@@ -2,24 +2,29 @@ import SwiftUI
 import HelmCore
 
 /// Todo row. Single-line todos are exactly 26px; longer text wraps and the row grows. The project chip is never clipped:
-/// when it does not fit beside the text it drops to a second line. Keys: ↩ edit · ⌥↩ project menu · ⌘↩ start as project · ⌘⌫ delete.
+/// when it does not fit beside the text it drops to a second line. Keys: ↩ edit · ⌥↩ project menu · ⌘↩ run todo · ⌘⌫ delete.
 public struct TodoRowView: View {
     @Environment(\.helmTheme) private var t
     @State private var hover = false
     @State private var draft = ""
     @State private var pickerOpen = false
     @FocusState private var focused: Bool
-    let todo: Todo, repoName: String?, projectName: String?, projects: [TodoProjectChoice], now: Int, isEditing: Bool, linkTitle: String?
+    let todo: Todo, repoName: String?, projectName: String?, groups: [ProjectPickerGroup], now: Int, isEditing: Bool, linkTitle: String?
+    let projectArchived: Bool, showsRunPicker: Bool
     let onToggle: () -> Void, onBeginEdit: () -> Void, onCommit: (String) -> Void, onCancel: () -> Void, onDelete: () -> Void, onLink: () -> Void
-    let onSetProject: (String?) -> Void, onStart: () -> Void
-    public init(_ todo: Todo, repoName: String? = nil, projectName: String? = nil, projects: [TodoProjectChoice] = [], now: Int, isEditing: Bool = false, linkTitle: String? = nil,
+    let onSetProject: (String?) -> Void, onRun: () -> Void, onNewProject: (String?) -> Void
+    let onRunProject: (String) -> Void, onRunPickerDismiss: () -> Void
+    public init(_ todo: Todo, repoName: String? = nil, projectName: String? = nil, groups: [ProjectPickerGroup] = [], projectArchived: Bool = false, showsRunPicker: Bool = false,
+                now: Int, isEditing: Bool = false, linkTitle: String? = nil,
                 onBeginEdit: @escaping () -> Void = {}, onCommit: @escaping (String) -> Void = { _ in }, onCancel: @escaping () -> Void = {},
                 onDelete: @escaping () -> Void = {}, onLink: @escaping () -> Void = {}, onToggle: @escaping () -> Void = {},
-                onSetProject: @escaping (String?) -> Void = { _ in }, onStart: @escaping () -> Void = {}) {
-        self.todo = todo; self.repoName = repoName; self.projectName = projectName; self.projects = projects; self.now = now
+                onSetProject: @escaping (String?) -> Void = { _ in }, onRun: @escaping () -> Void = {}, onNewProject: @escaping (String?) -> Void = { _ in },
+                onRunProject: @escaping (String) -> Void = { _ in }, onRunPickerDismiss: @escaping () -> Void = {}) {
+        self.todo = todo; self.repoName = repoName; self.projectName = projectName; self.groups = groups; self.projectArchived = projectArchived; self.showsRunPicker = showsRunPicker; self.now = now
         self.isEditing = isEditing; self.linkTitle = linkTitle
         self.onBeginEdit = onBeginEdit; self.onCommit = onCommit; self.onCancel = onCancel; self.onDelete = onDelete; self.onLink = onLink; self.onToggle = onToggle
-        self.onSetProject = onSetProject; self.onStart = onStart
+        self.onSetProject = onSetProject; self.onRun = onRun; self.onNewProject = onNewProject
+        self.onRunProject = onRunProject; self.onRunPickerDismiss = onRunPickerDismiss
     }
     /// VoiceOver label: "<text>, <project>, captured <age>".
     nonisolated public static func spokenLabel(_ todo: Todo, repoName: String?, now: Int) -> String {
@@ -40,12 +45,16 @@ public struct TodoRowView: View {
         .padding(.horizontal, 10).frame(minHeight: Metrics.row)
         .background(RoundedRectangle(cornerRadius: Metrics.radiusButton).fill((hover ? t.hover : nil)?.color ?? .clear))
         .contentShape(Rectangle()).onHover { hover = $0 }
+        .popover(isPresented: Binding(get: { showsRunPicker }, set: { if !$0 { onRunPickerDismiss() } }), arrowEdge: .bottom) {
+            ProjectPickerPopover(groups: groups, selected: nil, title: "Run in which project?", allowsNoProject: false,
+                                 onProject: { if let id = $0 { onRunProject(id) } }, onNewProject: onNewProject, onClose: onRunPickerDismiss)
+        }
         .onTapGesture(count: 2, perform: onBeginEdit)
         .focusable().focusEffectDisabled()
         .onKeyPress(keys: [.return]) { p in
             guard !isEditing else { return .ignored }   // the inline editor owns ↩ / ⌘↩ while editing
-            if p.modifiers.contains(.command) { onStart() }
-            else if p.modifiers.contains(.option) { if !projects.isEmpty { pickerOpen = true } }
+            if p.modifiers.contains(.command) { onRun() }
+            else if p.modifiers.contains(.option) { if !groups.isEmpty { pickerOpen = true } }
             else { onBeginEdit() }
             return .handled
         }
@@ -56,11 +65,11 @@ public struct TodoRowView: View {
         }
         .contextMenu {
             Button("Edit", action: onBeginEdit)
-            Button("Start as project", action: onStart)
-            if !projects.isEmpty {
+            Button(projectArchived ? "Resume project" : "Run todo", action: onRun)
+            if !groups.isEmpty {
                 Menu("Project") {
                     Button("No project") { onSetProject(nil) }
-                    ForEach(projects) { p in Button(p.name) { onSetProject(p.id) } }
+                    ForEach(groups) { g in Menu(g.name) { ForEach(g.projects) { p in Button(p.name) { onSetProject(p.id) } } } }
                 }
             }
             if let linkTitle { Button(linkTitle, action: onLink) }
@@ -86,9 +95,9 @@ public struct TodoRowView: View {
             .accessibilityLabel(Self.spokenLabel(todo, repoName: chipName ?? repoName, now: now))
             .accessibilityValue(done ? "done" : "not done")
             .accessibilityAction(named: "Edit", onBeginEdit)
-            .accessibilityAction(named: "Start as project", onStart)
+            .accessibilityAction(named: projectArchived ? "Resume project" : "Run todo", onRun)
             .accessibilityAction(named: "Delete", onDelete)
-            .accessibilityAction(named: "Change project") { if !projects.isEmpty { pickerOpen = true } }
+            .accessibilityAction(named: "Change project") { if !groups.isEmpty { pickerOpen = true } }
             .accessibilityAction(named: linkTitle ?? "Link", onLink)
         }
     }
@@ -97,15 +106,15 @@ public struct TodoRowView: View {
     }
     private var meta: some View {
         HStack(spacing: 8) {
-            if projects.isEmpty && projectName == nil {
+            if groups.isEmpty && projectName == nil {
                 if let repoName { RepoChip(repoName).fixedSize() }   // legacy callers without a project list
             } else {
-                ProjectChip(label: chipName.map { "→ \($0)" } ?? "No project", linked: linked, projects: projects, selected: todo.projectId,
-                            open: $pickerOpen, onPick: onSetProject)
+                ProjectChip(label: chipName.map { "→ \($0)\(projectArchived ? " (archived)" : "")" } ?? "No project", linked: linked, groups: groups, selected: todo.projectId,
+                            open: $pickerOpen, onPick: onSetProject, onNewProject: onNewProject)
             }
-            Button(action: onStart) { Image(systemName: "play.fill").font(Fonts.icon(9)).foregroundStyle(t.secondary.color).frame(width: 16, height: 16) }
+            Button(action: onRun) { Image(systemName: projectArchived ? "arrow.uturn.backward" : "play.fill").font(Fonts.icon(9)).foregroundStyle(t.secondary.color).frame(width: 16, height: 16) }
                 .buttonStyle(.plain).opacity(hover ? 1 : 0).allowsHitTesting(hover)
-                .help("Start as project  ⌘↩").accessibilityLabel("Start as project").accessibilityHidden(!hover)
+                .help(projectArchived ? "Resume project  ⌘↩" : "Run in a new agent session  ⌘↩").accessibilityLabel(projectArchived ? "Resume project" : "Run todo").accessibilityHidden(!hover)
             Text(RelativeAge.string(since: todo.createdAt, now: now)).font(Fonts.uiSmall).foregroundStyle(t.muted.color).fixedSize()
         }
     }

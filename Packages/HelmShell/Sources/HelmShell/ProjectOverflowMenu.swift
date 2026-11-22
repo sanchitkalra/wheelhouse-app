@@ -24,11 +24,11 @@ struct ProjectOverflowMenu: View {
                 }
                 .padding(4).frame(width: 190)
             }
-            .alert(clearTitle, isPresented: Binding(get: { clearCount != nil }, set: { if !$0 { clearCount = nil } })) {
-                if (clearCount ?? 0) > 0 { Button("Clear", role: .destructive) { actions.onClearEmptySessions() } }
-                Button((clearCount ?? 0) > 0 ? "Cancel" : "OK", role: .cancel) {}
-            } message: {
-                Text((clearCount ?? 0) > 0 ? "Deletes their history. Sessions that never got a prompt are removed; todos are untouched." : "Ended sessions that never got a prompt show up here.")
+            .sheet(isPresented: Binding(get: { clearCount != nil }, set: { if !$0 { clearCount = nil } })) {
+                let n = clearCount ?? 0
+                ConfirmSheet(title: clearTitle, message: n > 0 ? "Deletes their history. Sessions that never got a prompt are removed; todos are untouched." : "Ended sessions that never got a prompt show up here.",
+                             confirmTitle: "Clear", destructive: true, cancelTitle: n > 0 ? "Cancel" : "OK", showsConfirm: n > 0,
+                             onCancel: { clearCount = nil }, onConfirm: { clearCount = nil; actions.onClearEmptySessions() })
             }
             .sheet(isPresented: $confirmDelete) {
                 DeleteWorktreeSheet(path: data.overview.project.worktreePath ?? "", branch: data.overview.project.branch,
@@ -55,11 +55,7 @@ struct DeleteWorktreeSheet: View {
             Text("Removes \(path) from disk. Ignored files such as .env and node_modules go with it. The branch stays unless you tick the box below. Fails if there are uncommitted changes.")
                 .font(Fonts.uiSmall).foregroundStyle(t.secondary.color).fixedSize(horizontal: false, vertical: true)
             if let branch { Toggle("Also delete branch \(branch)", isOn: $alsoBranch).font(Fonts.ui).toggleStyle(.checkbox) }
-            HStack {
-                Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).buttonStyle(SheetButtonStyle())
-                Button("Delete") { onConfirm(alsoBranch) }.buttonStyle(SheetButtonStyle(primary: true)).accessibilityLabel("Delete worktree")
-            }
+            ConfirmButtons(confirmTitle: "Delete", destructive: true, onCancel: onCancel, onConfirm: { onConfirm(alsoBranch) })
         }
         .padding(20).frame(width: 400).background(t.panel.color)
     }

@@ -23,11 +23,11 @@ struct ProjectTimeline: View {
             }
         }
         .padding(.horizontal, 32).padding(.vertical, 20)
-        .alert(pendingRemove.map { "Remove “\($0.title)”?" } ?? "Remove session?", isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }),
-               presenting: pendingRemove) { s in
-            Button("Remove", role: .destructive) { actions.onRemoveSession(s.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("This deletes its history, including any sub-sessions, and closes its terminal if it is running.") }
+        .sheet(item: $pendingRemove) { s in
+            ConfirmSheet(title: "Remove “\(s.title)”?", message: "This deletes its history, including any sub-sessions, and closes its terminal if it is running.",
+                         confirmTitle: "Remove", destructive: true, onCancel: { pendingRemove = nil },
+                         onConfirm: { pendingRemove = nil; actions.onRemoveSession(s.id) })
+        }
     }
 
     private func cluster(_ sessions: [Session]) -> some View {

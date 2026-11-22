@@ -16,8 +16,6 @@ extension ShellModel {
         let repoID = snapshot.groups.first { $0.live.contains { $0.id == projectID } }?.repo.id
         mutateTodos { try $0.addTodo(text: text, repoId: repoID, projectId: projectID, now: Int(Date().timeIntervalSince1970)) }
     }
-    /// Live projects a todo can be linked to.
-    public var todoProjectChoices: [TodoProjectChoice] { snapshot.groups.flatMap(\.live).map { TodoProjectChoice(id: $0.id, name: $0.project.name) } }
     public func toggleTodo(_ id: String) {
         guard let t = findTodo(id) else { return }
         mutateTodos { try $0.setTodoDone(id: id, done: t.doneAt == nil, now: Int(Date().timeIntervalSince1970)) }

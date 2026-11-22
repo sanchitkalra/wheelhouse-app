@@ -35,14 +35,18 @@ extension ShellModel {
     }
 
     /// ⌘T / `+`: ask which agent. Archived projects and unsafe states are handled by `startSession`.
-    public func openAgentPicker() {
-        guard manager != nil, viewedArchivedID == nil, newProjectSheet == nil, !hooksSheetOpen else { return }
+    public func openAgentPicker(firstPrompt: String? = nil) {
+        guard manager != nil, viewedArchivedID == nil, newProjectSheet == nil, !hooksSheetOpen, !agentPickerOpen else { return }
         agentPickerOpen = true
+        agentPickerPrompt = firstPrompt
+        agentPickerPromptProjectID = firstPrompt == nil ? nil : selectedProjectID
     }
     /// Picker choice: close the sheet, start the session. Bypass is only honoured for agents that have it.
     public func chooseAgent(_ id: AgentID, bypass: Bool) {
         if bypass && pickerAgents.first(where: { $0.id == id })?.supportsBypass != true { return }   // never silently downgrade a bypass request
+        // a todo's text is only ever typed into a session of the project it was opened for
+        let prompt = agentPickerPromptProjectID == selectedProjectID ? agentPickerPrompt : nil
         agentPickerOpen = false
-        startSession(agent: id, mode: bypass ? .bypassPermissions : .normal)
+        startSession(agent: id, mode: bypass ? .bypassPermissions : .normal, prompt: prompt)
     }
 }

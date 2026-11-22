@@ -78,6 +78,7 @@ struct HelmApp: App {
             #if DEBUG
             CommandMenu("Debug") {
                 Button("Load sample data") { model.loadSampleData() }
+                Button("Remove sample data") { model.removeSampleData() }
                 Button("Add project from folder…") {
                     Task { if let u = await OpenPanelFolderPicker().pickFolder(message: "Add project (no worktree)") { model.addProject(fromFolder: u) } }
                 }

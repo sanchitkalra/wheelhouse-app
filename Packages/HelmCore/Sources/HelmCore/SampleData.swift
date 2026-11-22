@@ -31,3 +31,41 @@ extension HelmStore {
         }
     }
 }
+
+extension HelmStore {
+    /// Deletes exactly the rows `loadSampleData` inserts (same stable ids), nothing else. One transaction; returns rows deleted.
+    /// Repos are kept if a non-sample project/todo still references them.
+    @discardableResult
+    public func removeSampleData() throws -> Int {
+        let sample = SidebarSnapshot.sample(now: 0)
+        let repoIDs = sample.groups.map(\.repo.id)
+        var projectIDs = sample.groups.flatMap { $0.live.map(\.project.id) }
+        for g in sample.groups { projectIDs += (0..<g.archivedCount).map { "a-\(g.repo.id)-\($0)" } }
+        let liveIDs = sample.groups.flatMap { $0.live.map(\.project.id) }
+        let sessionIDs = liveIDs.map { "s-\($0.dropFirst(2))" } + sample.needsYou.map(\.id)
+        let todoIDs = sample.todos.map(\.id)
+        func marks(_ a: [String]) -> String { a.map { _ in "?" }.joined(separator: ",") }
+        return try db.write { db in
+            var n = 0
+            func run(_ sql: String, _ args: [String]) throws { try db.execute(sql: sql, arguments: StatementArguments(args)); n += db.changesCount }
+            let sess = "SELECT id FROM sessions WHERE id IN (\(marks(sessionIDs))) AND project_id IN (\(marks(projectIDs)))"
+            let sessArgs = sessionIDs + projectIDs
+            try run("DELETE FROM session_events WHERE session_id IN (\(sess))", sessArgs)
+            try run("DELETE FROM pending_approvals WHERE session_id IN (\(sess))", sessArgs)
+            try run("DELETE FROM sessions WHERE id IN (\(marks(sessionIDs))) AND project_id IN (\(marks(projectIDs)))", sessArgs)
+            try run("DELETE FROM todos WHERE id IN (\(marks(todoIDs)))", todoIDs)
+            // Projects only if nothing else (a non-sample session or todo) still points at them.
+            try run("""
+                DELETE FROM projects WHERE id IN (\(marks(projectIDs)))
+                AND NOT EXISTS (SELECT 1 FROM sessions WHERE project_id = projects.id)
+                AND NOT EXISTS (SELECT 1 FROM todos WHERE project_id = projects.id)
+                """, projectIDs)
+            try run("""
+                DELETE FROM repos WHERE id IN (\(marks(repoIDs)))
+                AND NOT EXISTS (SELECT 1 FROM projects WHERE repo_id = repos.id)
+                AND NOT EXISTS (SELECT 1 FROM todos WHERE repo_id = repos.id)
+                """, repoIDs)
+            return n
+        }
+    }
+}

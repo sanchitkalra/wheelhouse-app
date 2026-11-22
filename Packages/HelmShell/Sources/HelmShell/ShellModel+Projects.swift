@@ -61,7 +61,9 @@ extension ShellModel {
         guard newProjectSheet == nil, let svc = projectService, let git else { return }
         let repos = Array(((try? store?.repos()) ?? []).reversed())   // most recent first
         let pre = repoPath.map { p in repos.first { $0.path == p } ?? Repo(id: "", name: URL(fileURLWithPath: p).lastPathComponent, path: p, createdAt: 0) }
-        let m = NewProjectModel(service: svc, git: git, picker: folderPicker, knownRepos: repos, preselect: pre ?? shownProject?.repo ?? repos.first, prefill: prefill)
+        let context = pre ?? shownProject?.repo   // a repo known from context skips the repo step (the sheet starts at Name)
+        let m = NewProjectModel(service: svc, git: git, picker: folderPicker, knownRepos: repos, preselect: context ?? repos.first, prefill: prefill,
+                                repoFromContext: context != nil)
         m.availableAgents = pickerAgents; m.agent = pickerAgents.first?.id
         newProjectSheet = m
     }

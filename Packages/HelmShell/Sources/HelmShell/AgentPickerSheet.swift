@@ -8,6 +8,7 @@ import HelmUI
 struct AgentPickerSheet: View {
     @Environment(\.helmTheme) private var t
     let agents: [PickerAgent], looking: Bool, project: String?
+    var firstPrompt: String? = nil   // "Run todo": shown as a one-line note; the session gets it as its first prompt
     let onChoose: (AgentID, Bool) -> Void, onCancel: () -> Void
     @State private var sel = 0
     @FocusState private var focused: Bool
@@ -20,6 +21,10 @@ struct AgentPickerSheet: View {
                 if let project { Text(project).font(Fonts.ui).foregroundStyle(t.muted.color).lineLimit(1) }
             }.padding(.horizontal, 16).padding(.vertical, 12)
             Rectangle().fill(t.border.color).frame(height: Metrics.hairline)
+            if let firstPrompt {
+                Text("First prompt: \(firstPrompt.split(whereSeparator: \.isWhitespace).joined(separator: " "))").font(Fonts.uiSmall).foregroundStyle(t.secondary.color)
+                    .lineLimit(1).truncationMode(.tail).padding(.horizontal, 16).padding(.top, 8).accessibilityLabel("First prompt: \(firstPrompt)")
+            }
             if agents.isEmpty {
                 Text(looking ? "Looking for installed agents…" : "No agents found. Install Claude Code, Codex or Pi and make sure it is on your shell's PATH.")
                     .font(Fonts.ui).foregroundStyle(t.muted.color).padding(16)

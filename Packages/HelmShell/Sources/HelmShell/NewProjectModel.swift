@@ -16,6 +16,9 @@ public final class NewProjectModel: Identifiable {
     public var repoQuery = "" { didSet { highlighted = 0 } }
     public var highlighted = 0                           // index into filteredChoices; == count is the "Choose folder…" row
     public let prefill: NewProjectPrefill?
+    /// A repo is known from context (todo tag, prefilled path, selected project): `begin()` resolves it and skips the repo step.
+    public let repoFromContext: Bool
+    public private(set) var resolvingContext = false
     // Optional "start a session with this todo" (off by default; nothing starts without it).
     public var startWithTodo = false
     public var agent: AgentID?
@@ -35,8 +38,8 @@ public final class NewProjectModel: Identifiable {
     @ObservationIgnored private let git: any GitWorktree
     @ObservationIgnored private let picker: (any FolderPicking)?
 
-    init(service: ProjectService, git: any GitWorktree, picker: (any FolderPicking)?, knownRepos: [Repo], preselect: Repo?, prefill: NewProjectPrefill? = nil) {
-        self.prefill = prefill; self.service = service; self.git = git; self.picker = picker; self.knownRepos = knownRepos
+    init(service: ProjectService, git: any GitWorktree, picker: (any FolderPicking)?, knownRepos: [Repo], preselect: Repo?, prefill: NewProjectPrefill? = nil, repoFromContext: Bool = false) {
+        self.prefill = prefill; self.repoFromContext = repoFromContext && preselect != nil; self.service = service; self.git = git; self.picker = picker; self.knownRepos = knownRepos
         repo = preselect.map { RepoInfo(path: $0.path, name: $0.name) }   // resolved to the main checkout by loadChoices()
         if let n = prefill?.name { name = n; nameError = Self.nameProblem(n) }
     }
@@ -65,6 +68,14 @@ public final class NewProjectModel: Identifiable {
     }
 
     // MARK: navigation
+    /// Called when the sheet appears: with a context repo, resolve it and land on Name. If the repo no longer resolves, the repo step stays with its error.
+    public func begin() async {
+        guard repoFromContext, step == .repo, !resolvingContext else { return }
+        resolvingContext = true; defer { resolvingContext = false }
+        _ = await advance()
+    }
+    /// "Repository: <name> · Change" line on the Name step.
+    public var showsRepoLine: Bool { repoFromContext && step == .name && repo != nil }
     public func advance() async -> Project? {
         guard !isBusy else { return nil }   // a second ↩ while a step is still working must not skip ahead or create twice
         error = nil; failure = nil

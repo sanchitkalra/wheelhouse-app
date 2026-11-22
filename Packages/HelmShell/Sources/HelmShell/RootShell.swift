@@ -49,17 +49,18 @@ public struct RootShell: View {
         .background(t.chrome.color)
         .sheet(isPresented: $model.hooksSheetOpen) { HooksSheet(manager: model.manager) { model.hooksSheetOpen = false } }
         .sheet(isPresented: $model.agentPickerOpen, onDismiss: { model.focusSelectedTerminal() }) {
-            AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.selectedProject?.row.project.name,
+            AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.selectedProject?.row.project.name, firstPrompt: model.agentPickerPrompt,
                              onChoose: { model.chooseAgent($0, bypass: $1) }, onCancel: { model.agentPickerOpen = false })
         }
         .sheet(item: $model.newProjectSheet) { m in
             NewProjectSheet(model: m, onCancel: { model.newProjectSheet = nil }, onCreated: { model.finishNewProject($0) })
         }
-        .alert(model.archiveConfirm.map { "Archive \($0.name)?" } ?? "Archive project?", isPresented: archiveAlert, presenting: model.archiveConfirm) { _ in
-            Button("Archive") { model.archiveShownProject(confirmed: true) }
-            Button("Cancel", role: .cancel) { model.archiveConfirm = nil }
-        } message: { c in
-            Text("\(c.openCount) open session\(c.openCount == 1 ? "" : "s") will be closed. The worktree stays on disk.")
+        .sheet(isPresented: archiveAlert) {
+            if let c = model.archiveConfirm {
+                ConfirmSheet(title: "Archive \(c.name)?", message: "\(c.openCount) open session\(c.openCount == 1 ? "" : "s") will be closed. The worktree stays on disk.",
+                             confirmTitle: "Archive", destructive: false, onCancel: { model.archiveConfirm = nil },
+                             onConfirm: { model.archiveShownProject(confirmed: true) })
+            }
         }
         .onChange(of: scenePhase) { _, p in if p == .active && !fixtureContent { model.loadInspection() } }
     }

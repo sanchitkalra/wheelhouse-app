@@ -38,7 +38,9 @@ struct ArchiveView: View {
     @State private var query = ""
     @State private var rows: [ArchivedRow] = []
     @State private var highlight: String?
+    @State private var expanded: Set<String> = []   // repo ids showing every row
     @FocusState private var focused: Bool
+    static let cap = 25   // rows rendered per repo group until "Show more"
 
     private var groups: [ArchiveGrouping.Group] { ArchiveGrouping.groups(rows, scopeRepoID: model.archiveScopeRepoID) }
     private var flat: [ArchivedRow] { groups.flatMap(\.rows) }
@@ -81,8 +83,13 @@ struct ArchiveView: View {
                     ForEach(groups) { g in
                         VStack(alignment: .leading, spacing: 2) {
                             SectionLabel(g.name).padding(.horizontal, 8).padding(.bottom, 2)
-                            ForEach(g.rows) { r in ArchiveRowView(row: r, highlighted: r.id == highlight, calendar: .current,
+                            ForEach(expanded.contains(g.id) ? g.rows : Array(g.rows.prefix(Self.cap))) { r in ArchiveRowView(row: r, highlighted: r.id == highlight, calendar: .current,
                                                                   onSelect: { highlight = r.id }, onResume: { resume(r.id) }).id(r.id) }
+                            if !expanded.contains(g.id), g.rows.count > Self.cap {
+                                Button("Show more (\(g.rows.count - Self.cap))") { expanded.insert(g.id) }
+                                    .buttonStyle(.plain).font(Fonts.uiSmall).foregroundStyle(t.accentFg.color).padding(.horizontal, 8).frame(height: 28)
+                                    .accessibilityLabel("Show \(g.rows.count - Self.cap) more archived projects in \(g.name)")
+                            }
                         }
                     }
                 }
@@ -94,10 +101,15 @@ struct ArchiveView: View {
 
     private func load(initial: Bool) {
         rows = model.archivedRows(search: query)
+        if !initial { expanded = []; highlight = nil }   // never leave ↩ on a row hidden past the per-repo cap
         if initial, let r = model.archiveScopeRepoID, let first = groups.first(where: { $0.id == r })?.rows.first { highlight = first.id }
         else if !flat.contains(where: { $0.id == highlight }) { highlight = flat.first?.id }
     }
-    private func move(_ d: Int) -> KeyPress.Result { highlight = ArchiveGrouping.moved(highlight, by: d, in: flat); return .handled }
+    private func move(_ d: Int) -> KeyPress.Result {
+        highlight = ArchiveGrouping.moved(highlight, by: d, in: flat)
+        if let h = highlight, let g = groups.first(where: { $0.rows.contains { $0.id == h } }) { expanded.insert(g.id) }   // reveal hidden rows as ↑↓ reaches them
+        return .handled
+    }
     private func resumeHighlighted() { if let h = highlight { resume(h) } }
     private func resume(_ id: String) { Task { await model.resumeArchived(id: id) } }
 }
