@@ -13,8 +13,18 @@ targets:
     type: application
     platform: macOS
     sources: [Apps/Helm]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.helm.Helm } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.helm.Helm, ENABLE_USER_SCRIPT_SANDBOXING: NO } }
+    postBuildScripts:
+      - name: Embed helpers
+        script: |
+          mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          cp "${BUILT_PRODUCTS_DIR}/helmd" "${BUILT_PRODUCTS_DIR}/helm-hook" "${BUILT_PRODUCTS_DIR}/fake-agent" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/"
+        inputFiles: []
+        outputFiles: []
     dependencies:
+      - { target: helmd, embed: false, link: false }
+      - { target: helm-hook, embed: false, link: false }
+      - { target: fake-agent, embed: false, link: false }
       - { package: HelmCore }
       - { package: HelmIPC }
       - { package: HelmAgents }
