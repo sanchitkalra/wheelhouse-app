@@ -39,7 +39,7 @@ extension ShellModel {
     var projectViewData: ProjectViewData? {
         guard let o = overview else { return nil }
         var runs: [String: SessionState] = [:]
-        for s in o.days.flatMap(\.clusters).flatMap({ $0 }) where s.endedAt == nil { runs[s.id] = manager?.sessions[s.id]?.state ?? s.state }
+        for s in o.days.flatMap(\.sessions) where s.endedAt == nil { runs[s.id] = manager?.sessions[s.id]?.state ?? s.state }
         return ProjectViewData(overview: o, inspection: inspection, pullRequests: pullRequests, now: now, calendar: .current, runStates: runs,
                                isArchived: o.project.status == .archived, defaultBranch: defaultBranchName, error: projectError)
     }

@@ -44,15 +44,23 @@ private let claude = ClaudeCodeAdapter(environment: [:])
         #expect(claude.launchCommand(for: sess(), helmEnv: env, mode: .normal, prompt: nil) == claude.launchCommand(for: sess(), helmEnv: env, mode: .normal))
         #expect(claude.launchCommand(for: sess(), helmEnv: env, mode: .bypassPermissions, prompt: nil).argv == ["claude", "--dangerously-skip-permissions"])
     }
-    @Test func otherAdaptersIgnoreThePrompt() {
-        let a: [any AgentAdapter] = [LaunchOnlyAdapter.codex, LaunchOnlyAdapter.pi]
-        for ad in a {
-            for mode in [LaunchMode.normal, .bypassPermissions] {
-                let with = ad.launchCommand(for: sess(ad.id), helmEnv: env, mode: mode, prompt: "do it")
-                let without = ad.launchCommand(for: sess(ad.id), helmEnv: env, mode: mode)
-                #expect(with == without && !with.argv.contains("do it"))
-            }
+    /// Codex and Pi both open interactively with the prompt as a trailing argument (verified against `codex --help` / `pi --help`).
+    @Test func codexAndPiTakeThePromptAsTrailingArgv() {
+        let codex = LaunchOnlyAdapter.codex, pi = LaunchOnlyAdapter.pi
+        #expect(codex.launchCommand(for: sess(.codex), helmEnv: env, mode: .normal, prompt: "do it").argv == ["codex", "do it"])
+        #expect(codex.launchCommand(for: sess(.codex), helmEnv: env, mode: .bypassPermissions, prompt: "do it").argv
+                == ["codex", "--dangerously-bypass-approvals-and-sandbox", "do it"])
+        #expect(pi.launchCommand(for: sess(.pi), helmEnv: env, mode: .normal, prompt: "do it").argv == ["pi", "do it"])
+        #expect(pi.launchCommand(for: sess(.pi), helmEnv: env, mode: .bypassPermissions, prompt: "do it").argv == ["pi", "do it"])   // no bypass flag exists
+    }
+    @Test func codexAndPiPromptEdgeCases() {
+        for ad in [LaunchOnlyAdapter.codex, LaunchOnlyAdapter.pi] {
+            #expect(ad.launchCommand(for: sess(ad.id), helmEnv: env, mode: .normal, prompt: "  ").argv == [ad.executable])      // blank: nothing appended
+            #expect(ad.launchCommand(for: sess(ad.id), helmEnv: env, mode: .normal, prompt: nil).argv == [ad.executable])
+            #expect(ad.launchCommand(for: sess(ad.id), helmEnv: env, mode: .normal, prompt: "-rf x").argv == [ad.executable, "--", "-rf x"])
         }
+        #expect(LaunchOnlyAdapter.pi.launchCommand(for: sess(.pi), helmEnv: env, mode: .normal, prompt: "@notes.md fix").argv == ["pi", " @notes.md fix"])   // not read as a file
+        #expect(LaunchOnlyAdapter.codex.launchCommand(for: sess(.codex), helmEnv: env, mode: .normal, prompt: "@x").argv == ["codex", "@x"])
     }
     @Test func resumeNeverCarriesAPrompt() {
         var s = sess(); s.agentSessionId = "abc"

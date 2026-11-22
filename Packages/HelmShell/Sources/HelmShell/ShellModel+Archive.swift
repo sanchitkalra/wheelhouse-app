@@ -61,7 +61,7 @@ extension ShellModel {
     /// Ended sessions of the shown project that never got a prompt (what "Clear empty sessions" would delete).
     public func emptySessionCount() -> Int {
         guard let store, let o = overview else { return 0 }
-        return o.days.flatMap(\.clusters).flatMap { $0 }.filter { $0.endedAt != nil && manager?.sessions[$0.id] == nil && ((try? store.isEmptySession(id: $0.id)) ?? false) }.count
+        return o.days.flatMap(\.sessions).filter { $0.endedAt != nil && manager?.sessions[$0.id] == nil && ((try? store.isEmptySession(id: $0.id)) ?? false) }.count
     }
     public func clearEmptySessions() {
         guard let store, let id = shownProject?.project.id else { return }

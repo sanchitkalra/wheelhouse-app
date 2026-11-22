@@ -77,7 +77,7 @@ extension ShellModel {
         return String(flat.prefix(limit - 1)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
-    /// Same as `startSession(agent:mode:)` plus a first prompt (Claude takes it as trailing argv; other adapters ignore it).
+    /// Same as `startSession(agent:mode:)` plus a first prompt (Claude, Codex and Pi take it as a trailing argv; adapters without one ignore it).
     public func startSession(agent: AgentID, mode: LaunchMode, prompt: String?) {
         guard viewedArchivedID == nil else { return }
         if unsafeToStartSessions { select(tab: .project); return }

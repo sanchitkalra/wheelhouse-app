@@ -2,12 +2,11 @@ import SwiftUI
 import HelmCore
 import HelmUI
 
-/// Sessions grouped by day; clusters of parallel sessions sit side by side (equal width, wrapping after 3).
+/// Sessions grouped by day, most recent first, one card per row.
 struct ProjectTimeline: View {
     @Environment(\.helmTheme) private var t
     let data: ProjectViewData, actions: ProjectActions, blocked: Bool
     @State private var pendingRemove: Session?
-    static let perRow = 3
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if data.overview.days.isEmpty {
@@ -18,7 +17,7 @@ struct ProjectTimeline: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack { SectionLabel(l.title); Spacer(); Text(l.date).font(Fonts.uiSmall).foregroundStyle(t.muted.color) }
                         .padding(.leading, 56).accessibilityElement(children: .combine)
-                    ForEach(Array(day.clusters.enumerated()), id: \.offset) { _, c in cluster(c) }
+                    ForEach(day.sessions) { row($0) }
                 }
             }
         }
@@ -30,24 +29,13 @@ struct ProjectTimeline: View {
         }
     }
 
-    private func cluster(_ sessions: [Session]) -> some View {
+    private func row(_ s: Session) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(ProjectFormat.time(sessions[0].startedAt, calendar: data.calendar)).font(Fonts.mono(11)).foregroundStyle(t.muted.color)
-                if sessions.count > 1 { Text("parallel").font(Fonts.mono(10)).foregroundStyle(t.muted2.color) }
-            }
-            .frame(width: 48, alignment: .trailing).padding(.top, 10)
-            VStack(spacing: 8) {
-                ForEach(Array(Self.chunks(sessions).enumerated()), id: \.offset) { _, row in
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(row) { s in card(s) }
-                        ForEach(0..<(sessions.count > Self.perRow ? Self.perRow - row.count : 0), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
-                    }
-                }
-            }
+            Text(ProjectFormat.time(s.startedAt, calendar: data.calendar)).font(Fonts.mono(11)).foregroundStyle(t.muted.color)
+                .frame(width: 48, alignment: .trailing).padding(.top, 10)
+            card(s)
         }
     }
-    static func chunks(_ s: [Session]) -> [[Session]] { stride(from: 0, to: s.count, by: perRow).map { Array(s[$0..<min($0 + perRow, s.count)]) } }
 
     @ViewBuilder private func card(_ s: Session) -> some View {
         TimelineCard(session: s, glyph: ProjectFormat.glyph(for: s, run: data.runStates[s.id]), now: data.now,

@@ -77,3 +77,7 @@ public func startTodoAsProject(_ todoID: String)         // opens the sheet pref
 - **B2** (todos UI, archive, session removal, picker hint, header): `Packages/HelmUI/Sources/HelmUI/SidebarRows.swift`, `TodoEntry.swift`, `SidebarView.swift`, `ArchivePopover.swift` (→ `ArchiveView.swift`), `ProjectTimeline.swift`, `ProjectHeader.swift`, `ProjectView*.swift`, `AgentPickerSheet.swift`, `ShellCommands.swift`, `RootShell.swift`, `CenterView.swift`, `TodoListActions.swift`, new `ShellModel+Archive.swift`.
 - Shared files (`ShellModel.swift`, `PaneView.swift` CenterActions, `ProjectActions.swift`): small additive edits only, in your own `// MARK:` block, re-read before editing (another agent may have changed it).
 - Lead only: Package.swift, project.yml, Makefile, CLAUDE.md, PROGRESS.md. Nobody runs git (subagents never commit).
+
+## Round 3 decisions (user)
+- **No "parallel" clustering** in the project timeline: `TimelineDay.sessions` is a flat list per local day, most recent start first (ties: id desc); the view shows one card per row. Supersedes the clustering rules in m4.md §3.5 / overview tests.
+- **First prompt for Codex and Pi**: both open interactively with the prompt as a trailing argv (`codex [PROMPT]`, `pi [--] [messages…]`); `--` guard for a leading dash; Pi gets a leading space for a leading "@" (else read as a file). Bypass flag, when chosen, comes before the prompt.

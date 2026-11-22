@@ -18,7 +18,16 @@ public struct LaunchOnlyAdapter: AgentAdapter {
 
     public func launchCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec { launchCommand(for: s, helmEnv: helmEnv, mode: .normal) }
     public func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode) -> LaunchSpec {
-        LaunchSpec(argv: [executable] + (mode == .bypassPermissions ? bypassArgs : []), env: helmEnv, cwd: s.cwd)
+        launchCommand(for: s, helmEnv: helmEnv, mode: mode, prompt: nil)
+    }
+    /// Codex (`codex [OPTIONS] [PROMPT]`) and Pi (`pi [options] [--] [messages…]`) both open interactively with the
+    /// prompt as a trailing argument; `--` first when it starts with a dash. Pi also reads a leading "@" as a file, so
+    /// such a prompt gets a leading space to stay plain text.
+    public func launchCommand(for s: Session, helmEnv: [String: String], mode: LaunchMode, prompt: String?) -> LaunchSpec {
+        var t = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if id == .pi, t.hasPrefix("@") { t = " " + t }
+        let tail = t.isEmpty ? [] : (t.hasPrefix("-") ? ["--", t] : [t])
+        return LaunchSpec(argv: [executable] + (mode == .bypassPermissions ? bypassArgs : []) + tail, env: helmEnv, cwd: s.cwd)
     }
     public func resumeCommand(for s: Session, helmEnv: [String: String]) -> LaunchSpec? { nil }   // no session id without hooks: fresh start
     public func hookSnippet(helmHookPath: String) -> String { "" }

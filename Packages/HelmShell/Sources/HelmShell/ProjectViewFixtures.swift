@@ -27,9 +27,9 @@ enum ProjectViewFixtures {
     static let repro = session("s5", .claude, "Repro 503 in CUB sandbox", ts(19, 11, 30), mins: 9, .error, summary: "Sandbox token expired before the repro ran; notes left in PLAN.md")
 
     static func days() -> [TimelineDay] {
-        [TimelineDay(dayStart: ts(22, 0, 0), clusters: [[implement, callback]]),
-         TimelineDay(dayStart: ts(21, 0, 0), clusters: [[plan], [survey]]),
-         TimelineDay(dayStart: ts(19, 0, 0), clusters: [[repro]])]
+        [TimelineDay(dayStart: ts(22, 0, 0), sessions: [callback, implement]),
+         TimelineDay(dayStart: ts(21, 0, 0), sessions: [plan, survey]),
+         TimelineDay(dayStart: ts(19, 0, 0), sessions: [repro])]
     }
     static let todos = [
         Todo(id: "t1", repoId: repo.id, projectId: "p-kyc", text: "Backfill dead-lettered Bio-KYC callbacks", createdAt: now - 2 * 86400),
@@ -45,7 +45,7 @@ enum ProjectViewFixtures {
     static func overview(status: ProjectStatus = .live) -> ProjectOverview {
         var d = days()
         if status == .archived {   // an archived project has no open sessions
-            d = d.map { TimelineDay(dayStart: $0.dayStart, clusters: $0.clusters.map { $0.map { var s = $0; s.endedAt = s.endedAt ?? s.startedAt + 38 * 60; return s } }) }
+            d = d.map { TimelineDay(dayStart: $0.dayStart, sessions: $0.sessions.map { var s = $0; s.endedAt = s.endedAt ?? s.startedAt + 38 * 60; return s }) }
         }
         return ProjectOverview(project: project(status: status), repo: repo, sessionCount: 5, lastActiveAt: now, days: d, todos: todos,
                         resumeTargetId: status == .live ? implement.id : repro.id)

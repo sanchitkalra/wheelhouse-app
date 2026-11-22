@@ -9,7 +9,7 @@ private let base = 1_704_067_200   // 2024-01-01T00:00:00Z
     private func ov(_ s: HelmStore, _ id: String = "p1", now: Int = base + 10 * 86_400, cal: Calendar = utcCalendar()) throws -> ProjectOverview {
         try #require(try s.projectOverview(id: id, now: now, calendar: cal))
     }
-    private func ids(_ o: ProjectOverview) -> [[[String]]] { o.days.map { $0.clusters.map { $0.map(\.id) } } }
+    private func ids(_ o: ProjectOverview) -> [[String]] { o.days.map { $0.sessions.map(\.id) } }
 
     @Test func overviewUnknownProjectIsNil() throws {
         #expect(try baseStore().projectOverview(id: "nope", now: base, calendar: utcCalendar()) == nil)
@@ -25,7 +25,7 @@ private let base = 1_704_067_200   // 2024-01-01T00:00:00Z
         let o = try ov(s)
         #expect(o.sessionCount == 3)
         #expect(o.project.id == "p1" && o.repo.id == "r1" && o.lastActiveAt == T0)
-        let all = o.days.flatMap(\.clusters).flatMap { $0 }.map(\.id)
+        let all = o.days.flatMap(\.sessions).map(\.id)
         #expect(Set(all) == ["open", "c1", "c2"])
     }
 
@@ -34,7 +34,7 @@ private let base = 1_704_067_200   // 2024-01-01T00:00:00Z
         try addSession(s, "top", start: base, end: base + 100)
         try addSession(s, "sub", start: base + 10, end: base + 50, parent: "top")      // overlaps but must not appear or form a cluster member
         let o = try ov(s)
-        #expect(ids(o) == [[["top"]]])
+        #expect(ids(o) == [["top"]])
     }
 
     @Test func overviewGroupsByLocalDayNewestFirst() throws {
@@ -42,48 +42,37 @@ private let base = 1_704_067_200   // 2024-01-01T00:00:00Z
         try addSession(s, "a", start: base + 23 * 3600, end: base + 23 * 3600 + 60)        // Jan 1 23:00Z = Jan 2 04:30 IST
         try addSession(s, "b", start: base + 25 * 3600, end: base + 25 * 3600 + 60)        // Jan 2 01:00Z = Jan 2 06:30 IST
         let utc = try ov(s, cal: utcCalendar())
-        #expect(ids(utc) == [[["b"]], [["a"]]])
+        #expect(ids(utc) == [["b"], ["a"]])
         #expect(utc.days.map(\.dayStart) == [base + 86_400, base])
         #expect(utc.days.map(\.id) == utc.days.map(\.dayStart))
         let ist = try ov(s, cal: istCalendar())
-        #expect(ids(ist) == [[["b"], ["a"]]])                                              // one local day, newest cluster first
+        #expect(ids(ist) == [["b", "a"]])                                                  // one local day, newest session first
         #expect(ist.days.map(\.dayStart) == [base + 86_400 - 19_800])
     }
 
-    @Test func overviewClustersOverlappingSessionsAsParallel() throws {
+    /// User decision: no "parallel" grouping. Sessions are a flat list per day, most recent start first, overlap or not.
+    @Test func overviewListsSessionsNewestFirstWithoutClustering() throws {
         let s = try baseStore(); let o0 = base + 36_000
         try addSession(s, "s1", start: o0, end: o0 + 1_000)
-        try addSession(s, "s2", start: o0 + 500, end: o0 + 700)                // inside s1
-        try addSession(s, "s3", start: o0 + 1_000, end: o0 + 1_100)            // starts exactly when cluster ends: NOT joined
+        try addSession(s, "s2", start: o0 + 500, end: o0 + 700)                // overlaps s1: still its own entry
+        try addSession(s, "s3", start: o0 + 1_000, end: o0 + 1_100)
         try addSession(s, "s4", start: o0 + 5_000, end: o0 + 5_100)
-        #expect(ids(try ov(s)) == [[["s4"], ["s3"], ["s1", "s2"]]])
+        #expect(ids(try ov(s)) == [["s4", "s3", "s2", "s1"]])
     }
 
-    @Test func overviewClusterEndExtendsWithMembers() throws {
+    @Test func overviewOrderIgnoresInsertOrderAndBreaksTiesById() throws {
         let s = try baseStore(); let o0 = base + 36_000
-        try addSession(s, "s1", start: o0, end: o0 + 1_000)
-        try addSession(s, "s2", start: o0 + 900, end: o0 + 2_000)
-        try addSession(s, "s3", start: o0 + 1_500, end: o0 + 1_600)            // only overlaps s2, which extended the cluster
-        #expect(ids(try ov(s)) == [[["s1", "s2", "s3"]]])
+        try addSession(s, "a", start: o0 + 200, end: o0 + 400)
+        try addSession(s, "b", start: o0, end: o0 + 300)
+        try addSession(s, "c", start: o0 + 200, end: o0 + 250)                 // same start as a: id desc
+        #expect(ids(try ov(s)) == [["c", "a", "b"]])
     }
 
-    @Test func overviewClusterSortsMembersByStartAscRegardlessOfInsertOrder() throws {
+    @Test func overviewOpenSessionIsJustAnotherEntry() throws {
         let s = try baseStore(); let o0 = base + 36_000
-        try addSession(s, "late", start: o0 + 200, end: o0 + 400)
-        try addSession(s, "early", start: o0, end: o0 + 300)
-        #expect(ids(try ov(s)) == [[["early", "late"]]])
-    }
-
-    @Test func overviewOpenSessionOverlapsUntilNow() throws {
-        let s = try baseStore(); let o0 = base + 36_000
-        try addSession(s, "open", start: o0)                                    // never ended: ends at now
+        try addSession(s, "open", start: o0)                                    // never ended
         try addSession(s, "later", start: o0 + 5_000, end: o0 + 5_100)
-        #expect(ids(try ov(s, now: o0 + 10_000)) == [[["open", "later"]]])
-        // control: same shape but closed early => two clusters
-        let s2 = try baseStore()
-        try addSession(s2, "open", start: o0, end: o0 + 100)
-        try addSession(s2, "later", start: o0 + 5_000, end: o0 + 5_100)
-        #expect(ids(try ov(s2, now: o0 + 10_000)) == [[["later"], ["open"]]])
+        #expect(ids(try ov(s, now: o0 + 10_000)) == [["later", "open"]])
     }
 
     @Test func overviewResumeTargetPrefersOpenThenLastClosed() throws {
@@ -137,7 +126,7 @@ private let base = 1_704_067_200   // 2024-01-01T00:00:00Z
         }
         let o = try ov(s, now: base + 400_000)
         #expect(o.sessionCount == 205)
-        let shown = Set(o.days.flatMap(\.clusters).flatMap { $0 }.map(\.id))
+        let shown = Set(o.days.flatMap(\.sessions).map(\.id))
         #expect(shown.count == 200 && shown.contains("s204") && !shown.contains("s0") && !shown.contains("s4") && shown.contains("s5"))
     }
 }

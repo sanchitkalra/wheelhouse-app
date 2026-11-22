@@ -126,7 +126,7 @@ struct M4bShellModelTests {
         e.model.refresh()
         #expect(e.model.overview?.sessionCount == 2)
         e.model.removeSession("old")
-        #expect(e.model.overview?.sessionCount == 1 && e.model.overview?.days.flatMap(\.clusters).flatMap { $0 }.map(\.id) == ["new"])
+        #expect(e.model.overview?.sessionCount == 1 && e.model.overview?.days.flatMap(\.sessions).map(\.id) == ["new"])
         e.model.removeSession("old")   // gone already: no crash
     }
 
