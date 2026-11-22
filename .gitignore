@@ -1,0 +1,6 @@
+.build/
+Helm.xcodeproj/
+artifacts/
+.DS_Store
+*.xcuserstate
+.swiftpm/

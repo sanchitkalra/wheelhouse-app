@@ -1,0 +1,1 @@
+print("helm-hook: stub")
