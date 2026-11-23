@@ -112,6 +112,7 @@ public final class TerminalSurfaceView: NSView {
 
     public init(_ launch: TerminalLaunch) {
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        registerForDraggedTypes(Self.dropTypes)
         guard let app = GhosttyRuntime.shared.app else { return }
         var cfg = ghostty_surface_config_new()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
@@ -141,6 +142,27 @@ public final class TerminalSurfaceView: NSView {
                 ghostty_surface_complete_clipboard_request(surface, &done, state!)
             }
         }
+    }
+
+    // MARK: drag and drop (files, images, text) — typed at the prompt via paste, never with a newline
+    private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .tiff, .png, .string]
+    private func dropText(_ pb: NSPasteboard) -> String? {
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            return DropText.text(forPaths: urls.map(\.path))
+        }
+        if let png = pb.data(forType: .png) ?? pb.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
+            let u = FileManager.default.temporaryDirectory.appendingPathComponent("helm-drop-\(UUID().uuidString.prefix(8)).png")
+            if (try? png.write(to: u)) != nil { return DropText.text(forPaths: [u.path]) }
+        }
+        return pb.string(forType: .string)
+    }
+    public override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { surface == nil ? [] : .copy }
+    public override func draggingUpdated(_ s: NSDraggingInfo) -> NSDragOperation { surface == nil ? [] : .copy }
+    public override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
+        guard let surface, let text = dropText(s.draggingPasteboard), !text.isEmpty else { return false }
+        window?.makeFirstResponder(self)
+        text.withCString { ghostty_surface_paste_text(surface, $0, UInt(strlen($0))) }
+        return true
     }
 
     // MARK: layout
