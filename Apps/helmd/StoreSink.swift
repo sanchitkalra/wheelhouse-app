@@ -21,6 +21,10 @@ struct StoreSink: SessionSink {
     func setAgentSessionId(session: String, _ id: String) {
         run("setAgentSessionId") { try store.setAgentSessionId(id: session, id) }
     }
+    func bindAgentSessionId(session: String, _ id: String, allowReplace: Bool) {
+        let cur = ((try? store.session(id: session)) ?? nil)?.agentSessionId
+        if cur == nil || cur?.isEmpty == true || allowReplace { setAgentSessionId(session: session, id) }   // first id binds; a 2nd `startup` is another process
+    }
     func setTitleIfDefault(session: String, _ title: String) {
         guard let cur = (try? store.session(id: session)) ?? nil,
               cur.title.hasPrefix("Claude Code") || cur.title.hasPrefix("Session ") else { return }

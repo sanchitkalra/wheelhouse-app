@@ -415,4 +415,20 @@ func notification(_ type: String, _ msg: String) -> [String: Any] {
         #expect(m?.sessionId == "any")
         #expect(env.daemon?.state(of: "any") == .waiting)
     }
+
+    /// A second `startup` for the same Helm session is another claude process (e.g. `claude -p` run from a tool that inherited
+    /// HELM_SESSION_ID): it must not replace the tab's agent session id (that broke /rename tracking). `/clear` and resume may.
+    @Test func secondStartupDoesNotHijackTheAgentSessionId() throws {
+        let p = try P(); p.addSession("s1")
+        p.hook(hookPayload("SessionStart", ["session_id": "first", "source": "startup"]))
+        #expect(p.wait("s1", "agent_session_id", "first"))
+        p.hook(hookPayload("SessionStart", ["session_id": "child-process", "source": "startup"]))
+        p.hook(hookPayload("UserPromptSubmit", ["session_id": "first", "prompt": "x"]))   // ordering barrier
+        #expect(p.wait("s1", "state", "working"))
+        #expect(p.col("s1", "agent_session_id") == "first")
+        p.hook(hookPayload("SessionStart", ["session_id": "after-clear", "source": "clear"]))
+        #expect(p.wait("s1", "agent_session_id", "after-clear"))
+        p.hook(hookPayload("SessionStart", ["session_id": "resumed", "source": "resume"]))
+        #expect(p.wait("s1", "agent_session_id", "resumed"))
+    }
 }

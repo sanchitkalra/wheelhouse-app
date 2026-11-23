@@ -29,11 +29,19 @@ public struct DaemonConfig: Sendable {
 
 /// Persistence hook (helmd wires HelmStore). Calls must not throw; implementations swallow/log errors.
 /// Never pass command output or file contents: payloads are {"tool","command"} / {"file"} / {"reason"} only.
+public extension SessionSink {
+    func bindAgentSessionId(session: String, _ id: String, allowReplace: Bool) { setAgentSessionId(session: session, id) }
+}
+
 public protocol SessionSink: Sendable {
     func knows(session: String) -> Bool
     func setState(session: String, state: SessionState, reason: String?, at: Int)
     func recordEvent(session: String, kind: String, payloadJSON: String?, at: Int)
     func setAgentSessionId(session: String, _ id: String)
+    /// A SessionStart carried `id`. Only the FIRST id binds a Helm session; a later one replaces it only when the same agent
+    /// process continues under a new id (`/clear`, resume). A second `startup` is another claude process (e.g. `claude -p` run
+    /// from a tool) that inherited HELM_SESSION_ID and must not hijack the tab. Default: always set (old behaviour).
+    func bindAgentSessionId(session: String, _ id: String, allowReplace: Bool)
     /// Implementation sets the title only if it is still the default ("Claude Code …" / "Session …").
     func setTitleIfDefault(session: String, _ title: String)
     /// false = could not persist => the daemon falls through (no durable record, no approve control).
@@ -113,10 +121,11 @@ public final class Daemon: @unchecked Sendable {
             guard let sid = m.sessionId, let payload = m.payload else { return }
             log(["type": "event", "sessionId": sid, "payload": payload])
             if let ev = try? adapter.parse(event: Data(payload.utf8)) {
+                let source = (try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any])?["source"] as? String
                 var title: String?
                 if case .working = ev, let o = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any],
                    let p = o["prompt"] as? String { title = promptTitle(p) }
-                apply(ev, sid, title: title)
+                apply(ev, sid, title: title, source: source)
             }
         case .approvalRequest: approvalRequest(m, conn)
         case .approve: userAnswer(m, conn, allow: true)
@@ -125,12 +134,14 @@ public final class Daemon: @unchecked Sendable {
         }
     }
 
-    private func persist(_ ev: AgentEvent, _ sid: String, title: String?) {
+    private func persist(_ ev: AgentEvent, _ sid: String, title: String?, source: String? = nil) {
         guard let sink else { return }
         let now = Int(Date().timeIntervalSince1970)
         var kind: String, body: [String: String] = [:]
         switch ev {
-        case .sessionStarted(let a): kind = "sessionStarted"; if let a { sink.setAgentSessionId(session: sid, a) }
+        case .sessionStarted(let a):
+            kind = "sessionStarted"
+            if let a { sink.bindAgentSessionId(session: sid, a, allowReplace: ["clear", "resume"].contains(source ?? "")) }
         case .working: kind = "working"; if let title { sink.setTitleIfDefault(session: sid, title) }
         case .needsPermission(let t, let c, _): kind = "needsPermission"; body["tool"] = t; body["command"] = c
         case .needsInput(let r): kind = "needsInput"; body["reason"] = r.map { String($0.prefix(120)) }
@@ -144,13 +155,13 @@ public final class Daemon: @unchecked Sendable {
         if let (st, reason) = nextState(ev) { sink.setState(session: sid, state: st, reason: reason, at: now) }
     }
 
-    func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil) {
+    func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil, source: String? = nil) {
         if let sink, !sink.knows(session: sid) { return } // unknown session: ignore, never create rows
         switch ev {   // the session moved on: any held approval is dead (Notification / file edits do not count)
         case .working, .turnFinished, .sessionEnded, .sessionStarted: supersede(session: sid)
         default: break
         }
-        persist(ev, sid, title: title)
+        persist(ev, sid, title: title, source: source)
         guard let (st, reason) = nextState(ev) else { return }
         lock.lock()
         let old = states[sid]; states[sid] = (st, reason)
