@@ -27,14 +27,14 @@ extension HelmStore {
     }
     /// `state` should be .idle or .error.
     public func endSession(id: String, state: SessionState, at: Int) throws {
-        try exec("UPDATE sessions SET ended_at = ?, state = ?, state_reason = NULL WHERE id = ?", [at, state.rawValue, id])
+        try exec("UPDATE sessions SET ended_at = ?, state = CASE WHEN ? = 'idle' AND state = 'done' THEN 'done' ELSE ? END, state_reason = NULL WHERE id = ?", [at, state.rawValue, state.rawValue, id])   // finished work stays finished
     }
     public func reopenSession(id: String, at: Int) throws {
         try exec("UPDATE sessions SET ended_at = NULL, state = 'idle', state_reason = NULL, last_event_at = ? WHERE id = ?", [at, id])
     }
     /// App launch: no agent is running yet, so every open session is idle.
     public func markAllOpenSessionsDetached(at: Int) throws {
-        try exec("UPDATE sessions SET state = 'idle', state_reason = NULL WHERE ended_at IS NULL", [])
+        try exec("UPDATE sessions SET state = 'idle', state_reason = NULL WHERE ended_at IS NULL AND state != 'done'", [])   // done stays done
     }
     public func recordEvent(sessionId: String, kind: String, payloadJSON: String?, at: Int) throws {
         try exec("INSERT INTO session_events (session_id, ts, kind, payload_json) VALUES (?, ?, ?, ?)",

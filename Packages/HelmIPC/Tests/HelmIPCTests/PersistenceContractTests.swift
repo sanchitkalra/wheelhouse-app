@@ -431,4 +431,23 @@ func notification(_ type: String, _ msg: String) -> [String: Any] {
         p.hook(hookPayload("SessionStart", ["session_id": "resumed", "source": "resume"]))
         #expect(p.wait("s1", "agent_session_id", "resumed"))
     }
+
+    /// A session that finished its turn stays `done` when it ends cleanly (quitting Helm / closing Claude fires SessionEnd).
+    @Test func finishedSessionStaysDoneWhenItEnds() throws {
+        let p = try P(); p.addSession("s1")
+        p.hook(hookPayload("SessionStart")); p.hook(hookPayload("UserPromptSubmit", ["prompt": "x"])); p.hook(hookPayload("Stop"))
+        #expect(p.wait("s1", "state", "done"))
+        p.hook(hookPayload("SessionEnd", ["reason": "other"]))
+        p.hook(hookPayload("SessionStart", ["session_id": "agent-2"]))   // ordering barrier (resets to idle)
+        #expect(p.wait("s1", "state", "idle"))
+        // and the other order: end while only idle / working → idle (never "done" without a finished turn)
+        let q = try P(); q.addSession("s1")
+        q.hook(hookPayload("SessionStart")); q.hook(hookPayload("UserPromptSubmit", ["prompt": "x"])); q.hook(hookPayload("SessionEnd", ["reason": "other"]))
+        #expect(q.wait("s1", "state", "idle"))
+        let r = try P(); r.addSession("s1")
+        r.hook(hookPayload("SessionStart")); r.hook(hookPayload("UserPromptSubmit", ["prompt": "x"])); r.hook(hookPayload("Stop")); r.hook(hookPayload("SessionEnd", ["reason": "other"]))
+        #expect(r.wait("s1", "state", "done"))
+        r.hook(hookPayload("UserPromptSubmit", ["prompt": "again"]))
+        #expect(r.wait("s1", "state", "working"))   // a new turn still moves on
+    }
 }

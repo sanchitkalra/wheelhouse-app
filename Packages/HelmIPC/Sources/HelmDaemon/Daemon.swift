@@ -30,6 +30,7 @@ public struct DaemonConfig: Sendable {
 /// Persistence hook (helmd wires HelmStore). Calls must not throw; implementations swallow/log errors.
 /// Never pass command output or file contents: payloads are {"tool","command"} / {"file"} / {"reason"} only.
 public extension SessionSink {
+    func storedState(session: String) -> SessionState? { nil }
     func bindAgentSessionId(session: String, _ id: String, allowReplace: Bool) { setAgentSessionId(session: session, id) }
 }
 
@@ -152,7 +153,18 @@ public final class Daemon: @unchecked Sendable {
         let json = body.isEmpty ? nil : (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
             .flatMap { String(data: $0, encoding: .utf8) }
         sink.recordEvent(session: sid, kind: kind, payloadJSON: json, at: now)
-        if let (st, reason) = nextState(ev) { sink.setState(session: sid, state: st, reason: reason, at: now) }
+        if let (st, reason) = resolvedState(ev, sid) { sink.setState(session: sid, state: st, reason: reason, at: now) }
+    }
+
+    /// `nextState`, except a session that had FINISHED its turn stays `done` when it ends cleanly (quitting Helm or closing Claude
+    /// fires SessionEnd; that must not turn finished work into "idle").
+    func resolvedState(_ ev: AgentEvent, _ sid: String) -> (SessionState, String?)? {
+        guard let next = nextState(ev) else { return nil }
+        if case .sessionEnded(false) = ev {
+            lock.lock(); let known = states[sid]?.0; lock.unlock()
+            if (known ?? sink?.storedState(session: sid)) == .done { return (.done, nil) }
+        }
+        return next
     }
 
     func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil, source: String? = nil) {
@@ -162,7 +174,7 @@ public final class Daemon: @unchecked Sendable {
         default: break
         }
         persist(ev, sid, title: title, source: source)
-        guard let (st, reason) = nextState(ev) else { return }
+        guard let (st, reason) = resolvedState(ev, sid) else { return }
         lock.lock()
         let old = states[sid]; states[sid] = (st, reason)
         let subs = Array(subscribers.values); lock.unlock()
