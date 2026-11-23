@@ -24,6 +24,7 @@ public struct TerminalTheme: Equatable, Sendable {
         window-padding-y = 6
         confirm-close-surface = false
         wait-after-command = false
+        macos-option-as-alt = true
         keybind = shift+enter=text:\\x1b\\r
 
         """

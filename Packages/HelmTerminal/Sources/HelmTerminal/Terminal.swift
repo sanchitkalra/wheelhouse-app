@@ -199,12 +199,21 @@ public final class TerminalSurfaceView: NSView {
         k.action = action
         k.keycode = UInt32(e.keyCode)
         k.mods = mods(e.modifierFlags)
-        k.consumed_mods = mods(e.modifierFlags.subtracting([.control, .command]))
+        // Which modifiers take part in producing the text: Ghostty strips Option here when `macos-option-as-alt` is on, so ⌥F types
+        // "f" with Alt still pressed (→ ESC f) instead of the composed "ƒ".
+        let translation = ghostty_surface_key_translation_mods(surface, k.mods)
+        var tflags = e.modifierFlags
+        if tflags.contains(.option) && translation.rawValue & GHOSTTY_MODS_ALT.rawValue == 0 { tflags.remove(.option) }
+        k.consumed_mods = mods(tflags.subtracting([.control, .command]))
         k.unshifted_codepoint = e.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
         var text: String?
-        if action != GHOSTTY_ACTION_RELEASE, var c = e.characters, let sc = c.unicodeScalars.first {
-            if c.unicodeScalars.count == 1, sc.value < 0x20 { c = e.characters(byApplyingModifiers: e.modifierFlags.subtracting(.control)) ?? "" }
-            if !(sc.value >= 0xF700 && sc.value <= 0xF8FF) && !c.isEmpty { text = c }
+        let chars = tflags == e.modifierFlags ? e.characters : e.characters(byApplyingModifiers: tflags)
+        if action != GHOSTTY_ACTION_RELEASE, var c = chars, let sc = c.unicodeScalars.first {
+            if c.unicodeScalars.count == 1, sc.value < 0x20 { c = e.characters(byApplyingModifiers: tflags.subtracting(.control)) ?? "" }
+            // Control characters (Tab, Esc, Return, shift+Tab = 0x19, ...) are NOT sent as text: Ghostty encodes them from the keycode
+            // (shift+Tab must become ESC [ Z, not a raw ^Y) and function keys (0xF700…) likewise.
+            let isControl = c.unicodeScalars.count == 1 && (c.unicodeScalars.first.map { $0.value < 0x20 || $0.value == 0x7F } ?? false)
+            if !(sc.value >= 0xF700 && sc.value <= 0xF8FF) && !c.isEmpty && !isControl { text = c }
         }
         if let text { return text.withCString { k.text = $0; return ghostty_surface_key(surface, k) } }
         return ghostty_surface_key(surface, k)
@@ -225,6 +234,19 @@ public final class TerminalSurfaceView: NSView {
         _ = send(e, e.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS)
     }
     public override func keyUp(with e: NSEvent) { _ = send(e, GHOSTTY_ACTION_RELEASE) }
+    /// Modifier-only presses/releases (needed by terminal apps that use the kitty keyboard protocol): press when the key's flag is now set.
+    public override func flagsChanged(with e: NSEvent) {
+        let flag: NSEvent.ModifierFlags
+        switch e.keyCode {
+        case 0x38, 0x3C: flag = .shift
+        case 0x3B, 0x3E: flag = .control
+        case 0x3A, 0x3D: flag = .option
+        case 0x37, 0x36: flag = .command
+        case 0x39: flag = .capsLock
+        default: return
+        }
+        _ = send(e, e.modifierFlags.contains(flag) ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE)
+    }
 
     // MARK: mouse
     private func pos(_ e: NSEvent) {
