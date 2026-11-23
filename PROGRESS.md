@@ -61,3 +61,5 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Project view: show other worktrees of the repo; PR list should follow the worktree's current branch and show "+N more"; fetch before creating a worktree and base on origin/<default>; "N behind origin/main" + "Update from main".
 - Rename the product Helm → Wheelhouse only after all milestones.
 - Throwaway sessions: quick sessions not under any project (recommended: a reserved non-git "Scratch" project, no schema change; promote to a real project later).
+- Drag and drop files into terminal panes (like Warp): TerminalSurfaceView does not register for dragged types today; insert shell-escaped paths at the prompt, handle images via temp files, drop highlight.
+
