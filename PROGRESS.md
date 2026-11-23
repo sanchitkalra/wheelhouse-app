@@ -54,3 +54,9 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Real Claude (haiku, -p) check: (a) allowlisted+approve → ran, (b) no answer → timeout fall-through, not run, (c) other command → no approval offered, (d) helmd down → not run. 
 - Tests: HelmCore 235, HelmIPC 99, HelmShell 410, HelmAgents 32, HelmUI 20. `make test` now has a 10-minute per-package timeout (a hung run once blocked for hours).
 - NOT verified: XCUITest suite compiles but could not run (needs Accessibility approval for the runner in a GUI session); command-bar open <50 ms never measured in the live app; panel/NSPanel appearance, held-key repeat and beeps by eye.
+
+## Backlog (user requests, not in HELM_PLAN.md; see memory notes)
+- Onboarding flow: suggest repos from Claude/Codex/Pi history; detect agents; install Claude hooks itself with consent (merge, backup, no copy/paste).
+- Import existing sessions (Claude ~987 transcripts, Codex ~35, Pi ~4 on this machine) as closed, resumable Helm sessions, with a preview.
+- Project view: show other worktrees of the repo; PR list should follow the worktree's current branch and show "+N more"; fetch before creating a worktree and base on origin/<default>; "N behind origin/main" + "Update from main".
+- Rename the product Helm → Wheelhouse only after all milestones.
