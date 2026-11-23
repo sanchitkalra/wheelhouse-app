@@ -1,0 +1,71 @@
+import Foundation
+import HelmCore
+
+/// Action rows and their availability (docs/contracts/m5.md section 6).
+extension CommandBarEngine {
+    static let keywords: [CommandBarActionID: String] = [
+        .addTodo: "todo task capture", .jumpToProject: "go switch open", .newProject: "create repo worktree",
+        .newSession: "agent claude codex pi start", .archiveProject: "archive", .openArchive: "archived history",
+        .setUpHooks: "hooks install verify", .manageApprovalRules: "allowlist approve permissions",
+    ]
+
+    /// Candidates in canonical order. An empty query lists only the four everyday actions; the rest appear when typed.
+    static func actionCands(_ q: String, _ c: CommandBarContext) -> [Cand] {
+        let typed = !q.isEmpty
+        var out: [Cand] = []
+        for id in CommandBarActionID.allCases {
+            func cand(_ item: CommandBarItem) -> Cand { Cand(item: item, keywords: keywords[id]) }
+            func item(_ title: String, subtitle: String? = nil, trailing: String? = nil, hints: [KeyHintSpec] = [KeyHintSpec("↩", "run")],
+                      enabled: Bool = true, reason: String? = nil) -> CommandBarItem {
+                CommandBarItem(id: "action:\(id.rawValue)", kind: .action(id), title: title, subtitle: subtitle, trailing: trailing,
+                               hints: enabled ? hints : [], enabled: enabled, disabledReason: enabled ? nil : reason)
+            }
+            switch id {
+            case .addTodo: out.append(cand(item("Add todo", hints: [KeyHintSpec("↩", "write")])))
+            case .jumpToProject:
+                guard !c.live.isEmpty else { continue }
+                out.append(cand(item("Jump to project", trailing: "\(c.live.count) live · \(c.archived.count) archived", hints: [KeyHintSpec("↩", "choose")])))
+            case .newProject:
+                out.append(cand(item("New project", subtitle: c.selected.map { "in \($0.repoName)" }, hints: [KeyHintSpec("↩", "new"), KeyHintSpec("⌘↩", "pick repo")],
+                                     enabled: c.canCreateProject, reason: "Not available")))
+            case .newSession:
+                guard let sel = c.selected else { continue }
+                out += newSessionCands(q, c, sel)
+            case .archiveProject:
+                guard typed, let sel = c.selected else { continue }
+                out.append(cand(item("Archive \(sel.name)", hints: [KeyHintSpec("↩", "archive")])))
+            case .openArchive:
+                guard typed, !c.archived.isEmpty else { continue }
+                out.append(cand(item("Open archive", trailing: "\(c.archived.count) archived", hints: [KeyHintSpec("↩", "open")])))
+            case .setUpHooks: if typed { out.append(cand(item("Set up hooks", hints: [KeyHintSpec("↩", "open")]))) }
+            case .manageApprovalRules: if typed { out.append(cand(item("Manage approval rules", hints: [KeyHintSpec("↩", "open")]))) }
+            }
+        }
+        return out
+    }
+
+    /// One row with the default agent; when the query names an installed agent, that agent's row(s) instead.
+    private static func newSessionCands(_ q: String, _ c: CommandBarContext, _ sel: IndexedProject) -> [Cand] {
+        let reason: String? = c.sessionBlock ?? (c.agents == nil ? "Looking for installed agents…" : (c.agents?.isEmpty == true ? "No agents found" : nil))
+        let agents = c.agents ?? []
+        let tokens = q.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let named = agents.filter { a in tokens.contains { t in t.count >= 2 && ([a.id.rawValue] + a.name.lowercased().split(separator: " ").map(String.init)).contains { $0.hasPrefix(t) } } }
+        func row(_ a: PickerAgent?, named: Bool) -> Cand {
+            var hints = [KeyHintSpec("↩", "start")]
+            if a?.supportsBypass == true { hints.append(KeyHintSpec("⌘↩", "bypass permissions")) }
+            let base = "New session in \(sel.name)"
+            let item = CommandBarItem(
+                id: named ? "action:newSession.\(a?.id.rawValue ?? "")" : "action:newSession", kind: .action(.newSession),
+                title: named ? base + " · " + (a?.name ?? "") : base,
+                trailing: named ? nil : agents.filter { $0.id != .other }.map(\.name).joined(separator: " · "),
+                hints: reason == nil ? hints : [], enabled: reason == nil, disabledReason: reason, agent: (a ?? agents.first)?.id)
+            return Cand(item: item, keywords: keywords[.newSession])
+        }
+        return named.isEmpty ? [row(nil, named: false)] : named.map { row($0, named: true) }
+    }
+
+    static func addTodoFallback(_ q: String) -> CommandBarItem {
+        CommandBarItem(id: "action:addTodo.query", kind: .action(.addTodo), title: "Add todo “\(q)”",
+                       hints: [KeyHintSpec("↩", "add"), KeyHintSpec("⌘↩", "add another")])
+    }
+}

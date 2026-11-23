@@ -24,9 +24,11 @@ public final class Server: @unchecked Sendable {
         unlink(path) // stale socket
         let fd = try newSocket()
         var addr = try makeAddr(path)
+        let oldMask = umask(0o177)   // never group/world-accessible, not even briefly
         let rc = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
+        umask(oldMask)
         guard rc == 0 else { let e = String(cString: strerror(errno)); Darwin.close(fd); throw IPCError("bind \(path): \(e)") }
         chmod(path, 0o600)
         guard listen(fd, 128) == 0 else { Darwin.close(fd); throw IPCError("listen failed") }

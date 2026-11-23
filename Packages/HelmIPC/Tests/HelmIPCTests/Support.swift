@@ -25,10 +25,15 @@ enum Tools {
     static let fakeAgent = build("Tools/fake-agent/main.swift", "fake-agent")
 }
 
+/// Server.start does `let old = umask(0o177) ... umask(old)`: two servers starting at once in one process can leave the process umask at 0o177
+/// (new directories lose their x bit, EACCES everywhere). helmd starts one server, but the tests start many in parallel, so starts are serialised here.
+let daemonStartLock = NSLock()
+
 final class Env: @unchecked Sendable {
     let dir: String, socket: String, log: String, allowlist: String
     var daemon: Daemon?
     init(allowlist lines: [String] = [], timeout: TimeInterval = 30, startDaemon: Bool = true) throws {
+        daemonStartLock.lock(); defer { daemonStartLock.unlock() }
         dir = "/tmp/h-" + String(UUID().uuidString.prefix(8))
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         socket = dir + "/s"; log = dir + "/log.jsonl"; allowlist = dir + "/allow"

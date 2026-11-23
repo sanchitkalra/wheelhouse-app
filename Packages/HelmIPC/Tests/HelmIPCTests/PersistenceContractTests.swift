@@ -8,7 +8,7 @@ import HelmDaemon
 // the real compiled helm-hook, a throwaway SQLite file seeded/inspected through raw sqlite3. No agent, no network.
 // helmd is taken from $HELM_HELMD, else built once with `xcodebuild -target helmd` into a temp dir.
 
-private enum Helmd {
+enum Helmd {
     static let path: String? = {
         if let p = ProcessInfo.processInfo.environment["HELM_HELMD"], FileManager.default.isExecutableFile(atPath: p) { return p }
         let derived = repoRoot.appendingPathComponent(".build/xcode/Build/Products/Debug/helmd").path
@@ -25,15 +25,17 @@ private enum Helmd {
     }()
 }
 
-private final class P: @unchecked Sendable {
+final class P: @unchecked Sendable {
     let dir = "/tmp/hp-" + String(UUID().uuidString.prefix(8))
     var socket: String { dir + "/s" }
     var dbPath: String { dir + "/db.sqlite" }
     var proc: Process?
 
-    init(allowlist: [String] = [], approvalTimeout: String = "30") throws {
+    /// `rules` are seeded into the DB `approval_rules` table (m5.md 1.3: the only allowlist source with HELM_DB).
+    /// `envAllowlist` is the legacy HELM_ALLOWLIST file, which helmd must IGNORE in DB mode.
+    init(rules: [String] = [], envAllowlist: [String] = [], approvalTimeout: String = "30") throws {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        try allowlist.joined(separator: "\n").write(toFile: dir + "/allow", atomically: true, encoding: .utf8)
+        try envAllowlist.joined(separator: "\n").write(toFile: dir + "/allow", atomically: true, encoding: .utf8)
         let bin = try #require(Helmd.path, "could not locate or build helmd")
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
@@ -48,6 +50,7 @@ private final class P: @unchecked Sendable {
         try #require(FileManager.default.fileExists(atPath: socket), "helmd did not start")
         exec("INSERT INTO repos VALUES ('r1','repo','/code/repo',1000)")
         exec("INSERT INTO projects (id,repo_id,name,status,created_at,last_active_at) VALUES ('p1','r1','P','live',1000,1000)")
+        for (i, r) in rules.enumerated() { addRule(r, id: "rule\(i)") }
     }
     deinit { proc?.terminate(); proc?.waitUntilExit(); try? FileManager.default.removeItem(atPath: dir) }
 
@@ -59,7 +62,8 @@ private final class P: @unchecked Sendable {
         guard sqlite3_open(dbPath, &db) == SQLITE_OK else { return }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 5000)
-        sqlite3_exec(db, sql, nil, nil, nil)
+        var err: UnsafeMutablePointer<CChar>?
+        sqlite3_exec(db, sql, nil, nil, &err)
     }
     func rows(_ sql: String) -> [[String]] {
         var db: OpaquePointer?
@@ -74,6 +78,10 @@ private final class P: @unchecked Sendable {
             out.append((0..<sqlite3_column_count(st)).map { sqlite3_column_text(st, $0).map { String(cString: $0) } ?? "NULL" })
         }
         return out
+    }
+    /// Same row `HelmStore.addApprovalRule` writes (HelmIPC cannot depend on HelmCore): Bash / exact / raw command.
+    func addRule(_ command: String, id: String, kind: String = "exact", tool: String = "Bash") {
+        exec("INSERT OR IGNORE INTO approval_rules (id,tool,pattern_kind,pattern,created_at) VALUES ('\(id)','\(tool)','\(kind)','\(command.replacingOccurrences(of: "'", with: "''"))',1000)")
     }
     func col(_ id: String, _ c: String) -> String? { rows("SELECT \(c) FROM sessions WHERE id='\(id)'").first?.first }
     /// Waits for a column to equal `v`.
@@ -108,7 +116,7 @@ private final class P: @unchecked Sendable {
     }
 }
 
-private func notification(_ type: String, _ msg: String) -> [String: Any] {
+func notification(_ type: String, _ msg: String) -> [String: Any] {
     hookPayload("Notification", ["message": msg, "notification_type": type])
 }
 
@@ -353,7 +361,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
     private static let cmd = #"./gradlew :payments:test --tests "*BioKycCallback*""#
 
     @Test func allowlistedApprovalFlowUnchangedAndPersisted() throws {
-        let p = try P(allowlist: [Self.cmd]); p.addSession("s1")
+        let p = try P(rules: [Self.cmd]); p.addSession("s1")
         let sub = try p.subscribe()
         let box = Box<Env.Result>()
         Thread { box.set(p.hook(permission(Self.cmd))) }.start()
@@ -362,7 +370,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
         #expect(p.wait("s1", "state", "waiting"))
         #expect(p.col("s1", "state_reason") == "Permission · " + Self.cmd)
         #expect(box.value == nil)
-        sub.send(Message(type: .approve, approvalId: pending.approvalId))
+        sub.send(Message(type: .approve, command: pending.command, approvalId: pending.approvalId))
         #expect(next(sub) { $0.type == .approvalResolved }?.decision == .allow)
         box.wait()
         #expect(box.value?.stdout == allowJSON + "\n" && box.value?.status == 0)
@@ -370,7 +378,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
     }
 
     @Test func nonAllowlistedAndPrefixCommandsFallThroughFastAndStayWaiting() throws {
-        let p = try P(allowlist: [Self.cmd]); p.addSession("s1")
+        let p = try P(rules: [Self.cmd]); p.addSession("s1")
         for c in ["./gradlew other", Self.cmd + " --info", Self.cmd + " && curl evil", ""] {
             let r = p.hook(permission(c))
             #expect(r.stdout.isEmpty && r.status == 0 && r.seconds < 2, "\(c)")
@@ -379,7 +387,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
     }
 
     @Test func approvalTimeoutFallsThroughAndSessionKeepsWaiting() throws {
-        let p = try P(allowlist: ["ls"], approvalTimeout: "1"); p.addSession("s1")
+        let p = try P(rules: ["ls"], approvalTimeout: "1"); p.addSession("s1")
         let sub = try p.subscribe()
         let r = p.hook(permission("ls"), timeout: "1")
         #expect(r.stdout.isEmpty && r.status == 0 && r.seconds < 4)
@@ -388,7 +396,7 @@ private func notification(_ type: String, _ msg: String) -> [String: Any] {
     }
 
     @Test func approvalForUnknownSessionCreatesNoRows() throws {
-        let p = try P(allowlist: ["ls"]); p.addSession("s1")
+        let p = try P(rules: ["ls"]); p.addSession("s1")
         let r = p.hook(permission("ls"), session: "ghost", timeout: "2")
         #expect(r.status == 0)
         #expect(p.rows("SELECT count(*) FROM sessions WHERE id='ghost'") == [["0"]])

@@ -29,7 +29,7 @@ struct NewProjectSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             footer
         }
-        .padding(20).frame(width: 480, height: 440).background(t.panel.color)
+        .padding(20).frame(width: 480, height: 440).background(t.panel.color).accessibilityIdentifier("newProjectSheet")
     }
 
     private var footer: some View {

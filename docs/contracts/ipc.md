@@ -5,29 +5,32 @@ Path: `$HELM_SOCKET`, else `~/Library/Application Support/Helm/helmd.sock`.
 Framing: one compact JSON object per line (`\n`). Unknown/malformed lines are skipped. Swift: `HelmIPC` (`Message`, `Server`, `Client`, `Connection`); daemon logic in `HelmDaemon`.
 
 ## Message (flat; omit unused fields)
-`type` (required) + optional `sessionId, payload, tool, command, cwd, approvalId, decision, state, reason`.
+`type` (required) + optional `sessionId, payload, tool, command, cwd, approvalId, decision, state, reason, expiresAt` (unix seconds).
 `state` in `idle|done|working|error|waiting` (priority waiting > error > working > done > idle). `decision` in `allow|fallthrough`.
 
 | type | direction | fields | notes |
 |---|---|---|---|
 | `event` | hook -> daemon | sessionId, payload | `payload` = raw hook stdin JSON as a string. Fire-and-forget, no reply. |
 | `approvalRequest` | hook -> daemon | sessionId, payload (tool/command/cwd optional) | Daemon derives tool/command/cwd from payload. Reply: `approvalDecision`. Counts as a PermissionRequest event (state -> waiting). |
-| `approvalDecision` | daemon -> hook | decision, approvalId?, sessionId | Not allowlisted: `fallthrough` immediately. Allowlisted: held until approve (`allow`), deny or timeout (`fallthrough`). |
-| `subscribe` | UI -> daemon | - | Daemon replies with a snapshot of `stateChanged` + `approvalPending`, then pushes. |
+| `approvalDecision` | daemon -> hook | decision, approvalId?, sessionId | Not allowlisted (or any error): `fallthrough` immediately. Allowlisted: held until approve (`allow`), deny, timeout, supersede (`fallthrough`). |
+| `subscribe` | UI -> daemon | - | Daemon replies with a snapshot of `stateChanged` + still-pending `approvalPending` (with `expiresAt`, `cwd`), then pushes. Clients clear their approval set before subscribing and on disconnect. |
 | `stateChanged` | daemon -> subscribers | sessionId, state, reason? | Only when (state, reason) changes. |
-| `approvalPending` | daemon -> subscribers | approvalId, sessionId, command | Show `approve` affordance. |
-| `approvalResolved` | daemon -> subscribers | approvalId, sessionId, decision | Approve, deny or timeout. Clear the affordance. |
-| `approve` / `deny` | UI -> daemon | approvalId | Deny maps to `fallthrough` (native prompt decides); there is no auto-deny. No-op if already resolved. |
+| `approvalPending` | daemon -> subscribers | approvalId, sessionId, tool, command, cwd?, expiresAt | Only for `Bash` whose exact command is an `approval_rules` row, after the `pending_approvals` row was written. |
+| `approvalResolved` | daemon -> subscribers | approvalId, sessionId?, decision, reason | `reason` in `approved|dismissed|timeout|hookGone|superseded|revoked|stale`. `stale` goes only to the sender of an `approve`/`deny` with an unknown id or a mismatching `command`. Clear the affordance. |
+| `approve` | UI -> daemon | approvalId, **command** | `command` must be byte-equal to the pending command (the exact text the user saw); missing/unequal = ignored, reply `stale`. |
+| `deny` | UI -> daemon | approvalId | Maps to `fallthrough` (native prompt decides; DB records `deny`); there is no auto-deny. Unknown/resolved id: `stale`. |
 
 ## helm-hook behavior
 - No `HELM_SESSION_ID` -> exit 0 silently (foreign Claude sessions untouched).
 - Any event except PermissionRequest: send `event`, exit 0 at once. Daemon unreachable -> exit 0.
-- PermissionRequest: send `approvalRequest`, wait up to `HELM_APPROVAL_TIMEOUT` seconds (default 30). On `allow` print exactly
-  `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`; everything else (fallthrough, timeout, EOF, error) prints nothing. Always exit 0. Never auto-approves on failure.
+- PermissionRequest: send `approvalRequest`, wait up to `clamp(HELM_APPROVAL_TIMEOUT, 0.1, 35)` seconds (default 30; unparseable = 30), polling a monotonic clock. On `allow` print exactly
+  `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`; everything else (fallthrough, timeout, EOF, error) prints nothing (a reply that is not one complete valid `approvalDecision` line prints nothing). Always exit 0. Never auto-approves on failure.
 
 ## helmd
-Env: `HELM_DB` (SQLite file shared with the app; unset = memory-only, nothing persisted), `HELM_SOCKET`, `HELM_LOG` (JSONL append: events, state changes, approvals), `HELM_ALLOWLIST` (one exact command per line, re-read per request; no trimming, no globs, no prefix; only `Bash` tool), `HELM_APPROVAL_TIMEOUT` (hold time, default 30).
-CLI: `helmd` (run), `helmd --watch`, `helmd --approve <id>`.
+Env: `HELM_DB` (SQLite file shared with the app; unset = memory-only, nothing persisted), `HELM_SOCKET`, `HELM_LOG` (JSONL append: events, state changes, approvals), `HELM_APPROVAL_TIMEOUT` (the hook's wait T, default 30; helmd holds `max(0.5, T-2)`), `HELM_ALLOWLIST` (legacy memory-only mode: one exact command per line, re-read per request; **ignored when `HELM_DB` is set**).
+Allowlist with `HELM_DB`: `approval_rules` rows (`Bash`, `exact`), read fresh on every request (<= 1 s; any error = fall through). No IPC adds rules. Unresolved `pending_approvals` rows are expired at start (never replayed).
+Resolution is single-winner (`approved|dismissed|timeout|hookGone|superseded`): a newer request for the session, or UserPromptSubmit/Stop/SessionEnd/SessionStart, supersedes; Notification does not; the held connection closing = `hookGone`.
+CLI: `helmd` (run), `helmd --watch`, `helmd --approve <id>` (subscribes, learns the command from the snapshot, echoes it).
 State map: SessionStart->idle, UserPromptSubmit->working, PermissionRequest/Notification(permission_prompt|elicitation_dialog)->waiting (idle_prompt ignored), Stop->done, SessionEnd->idle (error if reason == "error"), PostToolUse(file_path)->no change; allowed approval -> working.
 
 ## helmd persistence (M3)

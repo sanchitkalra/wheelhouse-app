@@ -1,6 +1,6 @@
 PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI HelmShell
 XB := xcodebuild -project Helm.xcodeproj -scheme Helm -destination 'platform=macOS' -derivedDataPath .build/xcode
-.PHONY: bootstrap build test snapshots lint ghosttykit test-real soak
+.PHONY: bootstrap build test test-ui snapshots lint ghosttykit test-real soak
 bootstrap:
 	@command -v xcodegen >/dev/null || { echo "brew install xcodegen"; exit 1; }
 	@command -v zig >/dev/null || echo "note: zig missing (needed from M1: brew install zig)"
@@ -8,8 +8,13 @@ bootstrap:
 	xcodegen generate
 build: bootstrap
 	$(XB) build | tail -5
+# A hung test must fail the run, not block it for hours: 10 minutes per package when `timeout`/`gtimeout` exists.
+TMO := $(shell command -v timeout || command -v gtimeout)
 test:
-	@for p in $(PKGS); do (cd Packages/$$p && swift test 2>&1 | tail -3) || exit 1; done
+	@for p in $(PKGS); do (cd Packages/$$p && $(if $(TMO),$(TMO) 600 ,)swift test 2>&1 | tail -3) || { echo "$$p: tests failed or timed out"; exit 1; }; done
+# XCUITest (needs a logged-in GUI session; the first run asks for Accessibility permission for the test runner)
+test-ui: bootstrap
+	$(XB) test -only-testing:HelmUITests | tail -25
 lint test-real soak:
 	@echo "$@: not implemented yet (see HELM_PLAN.md Appendix D)"
 ghosttykit:

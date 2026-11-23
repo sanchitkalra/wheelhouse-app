@@ -49,6 +49,13 @@ targets:
     type: tool
     platform: macOS
     sources: [Tools/fake-agent]
+  HelmUITests:   # XCUITest: needs a GUI session + Accessibility permission for the runner; NOT part of `make test` (see `make test-ui`)
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [{ path: Tests/UI, optional: true }]
+    dependencies: [{ target: Helm }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.helm.HelmUITests, GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: YES, CODE_SIGN_IDENTITY: "-" } }
 schemes:
   Helm:
     build: { targets: { Helm: all, helmd: all, helm-hook: all, fake-agent: all } }
+    test: { targets: [HelmUITests] }

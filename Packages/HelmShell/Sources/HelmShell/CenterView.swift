@@ -42,6 +42,7 @@ struct CenterView: View {
                     DockView(dock: dockBinding, open: model.layout.dockOpen, path: dockPath, fixtureContent: fixtureContent, actions: shellActions,
                              onToggle: { model.toggleDock() })
                         .frame(height: model.layout.dockOpen ? geo.size.height * 0.3 : DockHeader.height)
+                        .accessibilityIdentifier("dock")
                 }
             }
         }

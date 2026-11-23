@@ -1,7 +1,43 @@
 // fake-agent <script.jsonl> [--hook <path>]   (HELM_HOOK env also works; default: helm-hook next to this binary)
 // Script lines: {"after_ms":200,"emit":"UserPromptSubmit"} {"emit":"PermissionRequest","tool":"Bash","command":"..."}
-//               {"print":"text"} {"exit":1}
+//               {"print":"text"} {"exit":1} {"hold":true}  (hold = stay alive until killed, like an idle interactive agent)
+// HELM_FAKE_MARKER_DIR=<dir> (UI tests, m5.md 4.3): stdin goes raw if it is a tty, every byte received is appended to
+//   <dir>/stdin.log, and when a PermissionRequest resolves a marker file `allowed` or `native` is written there.
 import Foundation
+
+/// Reads fd 0 on a thread: logs every byte (marker mode) and hands bytes to the native-prompt reader.
+final class StdinPump: @unchecked Sendable {
+    private let lock = NSLock(), sem = DispatchSemaphore(value: 0)
+    private var buf = [UInt8](), eof = false
+    init(logPath: String?) {
+        if logPath != nil, isatty(0) != 0 { var t = termios(); tcgetattr(0, &t); cfmakeraw(&t); tcsetattr(0, TCSANOW, &t) }
+        if let logPath { FileManager.default.createFile(atPath: logPath, contents: nil) }
+        let log = logPath.flatMap { FileHandle(forWritingAtPath: $0) }
+        Thread.detachNewThread { [self] in
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let n = read(0, &chunk, chunk.count)
+                if n <= 0 { break }
+                if let log { log.seekToEndOfFile(); log.write(Data(chunk[..<n])) }   // every byte, unmodified
+                lock.lock(); buf += chunk[..<n]; lock.unlock(); sem.signal()
+            }
+            lock.lock(); eof = true; lock.unlock(); sem.signal()
+        }
+    }
+    /// Blocks until a line terminator (\n or \r) or EOF; nil on EOF with nothing read.
+    func readLine() -> String? {
+        var line = [UInt8]()
+        while true {
+            lock.lock()
+            if let i = buf.firstIndex(where: { $0 == 10 || $0 == 13 }) {
+                line = Array(buf[..<i]); buf.removeFirst(i + 1); lock.unlock(); return String(decoding: line, as: UTF8.self)
+            }
+            let done = eof; lock.unlock()
+            if done { lock.lock(); let rest = buf; buf = []; lock.unlock(); return rest.isEmpty ? nil : String(decoding: rest, as: UTF8.self) }
+            sem.wait()
+        }
+    }
+}
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard let scriptPath = args.first, let text = try? String(contentsOfFile: scriptPath, encoding: .utf8) else {
@@ -13,6 +49,12 @@ let hook = args.firstIndex(of: "--hook").map { args[$0 + 1] } ?? ProcessInfo.pro
     ?? (selfDirPath.isEmpty ? "." : selfDirPath) + "/helm-hook"
 let agentSession = UUID().uuidString
 let cwd = FileManager.default.currentDirectoryPath
+let markerDir = ProcessInfo.processInfo.environment["HELM_FAKE_MARKER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+let pump = StdinPump(logPath: markerDir.map { $0 + "/stdin.log" })
+func marker(_ name: String, _ detail: String) {
+    guard let markerDir else { return }
+    try? detail.write(toFile: markerDir + "/" + name, atomically: true, encoding: .utf8)
+}
 
 /// Runs helm-hook with realistic stdin JSON; returns its stdout.
 func emit(_ event: String, _ extra: [String: Any] = [:]) -> String {
@@ -33,6 +75,7 @@ for raw in text.split(separator: "\n") where !raw.trimmingCharacters(in: .whites
     guard let step = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
     if let ms = step["after_ms"] as? Int { usleep(UInt32(ms) * 1000) }
     if let s = step["print"] as? String { print(s) }
+    if step["hold"] as? Bool == true { while true { sleep(3600) } }
     if let code = step["exit"] as? Int {
         _ = emit("SessionEnd", ["reason": code == 0 ? "other" : "error"])
         exit(Int32(code))
@@ -43,11 +86,13 @@ for raw in text.split(separator: "\n") where !raw.trimmingCharacters(in: .whites
         let tool = step["tool"] as? String ?? "Bash", cmd = step["command"] as? String ?? ""
         let out = emit(name, ["tool_name": tool, "tool_input": ["command": cmd]])
         if out.contains("\"behavior\":\"allow\"") {
+            marker("allowed", cmd)
             print("[fake-agent] approved by Helm: \(cmd)")
         } else {
+            marker("native", cmd)
             print("[fake-agent] Allow \(tool) `\(cmd)`? [y/N] ", terminator: "")
             fflush(stdout)
-            print(readLine() ?? "(no input)")
+            print(pump.readLine() ?? "(no input)")
         }
     case "Notification": _ = emit(name, ["message": step["message"] as? String ?? "Claude needs your input", "notification_type": "permission_prompt"])
     case "Stop": _ = emit(name, ["last_assistant_message": "Done."])

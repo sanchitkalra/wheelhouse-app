@@ -73,6 +73,7 @@ public struct NeedsYouStrip: View {
                     .buttonStyle(RowButtonStyle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(it.projectName), waiting on you. \(it.reason)")
+                    .accessibilityIdentifier("needsYou.\(it.id)")
                 }
                 if items.count > Self.maxRows {
                     Text("+\(items.count - Self.maxRows) more · \(items[Self.maxRows].projectName)")

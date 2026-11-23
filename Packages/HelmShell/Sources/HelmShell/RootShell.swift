@@ -26,13 +26,13 @@ public struct RootShell: View {
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     if model.layout.sidebarCollapsed {
-                        RailView(model: model)
+                        RailView(model: model).accessibilityIdentifier("rail")
                         Rectangle().fill(t.border.color).frame(width: Metrics.hairline)
                     } else {
-                        SidebarView(model: model, scrolls: !fixtureContent).frame(width: model.layout.sidebarWidth)
+                        SidebarView(model: model, scrolls: !fixtureContent).frame(width: model.layout.sidebarWidth).accessibilityIdentifier("sidebar")
                         PaneDivider(model: model, width: $model.layout.sidebarWidth, range: ShellLayout.sidebarRange, grows: 1, label: "Sidebar width")
                     }
-                    CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActions).frame(minWidth: 320, maxWidth: .infinity)
+                    CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActionsWithApprovals).frame(minWidth: 320, maxWidth: .infinity)
                         .overlay { if model.archiveViewOpen { ArchiveView(model: model).accessibilityAddTraits(.isModal) } }   // covers the tabs; CenterView (docks, terminals) stays alive underneath
                     if model.readerVisible {
                         if model.readerFocused { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
@@ -48,6 +48,12 @@ public struct RootShell: View {
         }
         .background(t.chrome.color)
         .sheet(isPresented: $model.hooksSheetOpen) { HooksSheet(manager: model.manager) { model.hooksSheetOpen = false } }
+        .sheet(isPresented: $model.rulesSheetOpen, onDismiss: { model.focusSelectedTerminal() }) {
+            ApprovalRulesSheetHost(store: model.store) { model.rulesSheetOpen = false }
+        }
+        .sheet(item: $model.alwaysAllow) { r in
+            AlwaysAllowSheet(request: r, onCancel: { model.cancelAlwaysAllow() }, onConfirm: { model.confirmAlwaysAllow() })
+        }
         .sheet(isPresented: $model.agentPickerOpen, onDismiss: { model.focusSelectedTerminal() }) {
             AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.selectedProject?.row.project.name, firstPrompt: model.agentPickerPrompt,
                              onChoose: { model.chooseAgent($0, bypass: $1) }, onCancel: { model.agentPickerOpen = false })

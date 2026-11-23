@@ -24,7 +24,7 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Known gaps: no exit codes from Ghostty on macOS, no IME, status bar has no model/tokens/cost, dock tabs are shared across projects (fix in M4), no AppKit-level test of `performKeyEquivalent` with a real terminal (needs an XCUITest target, M5), light-mode terminal untested by eye.
 - Hooks: users install globally (~/.claude/settings.json) via the sheet; Helm never writes ~/.claude. Dev runs use HELM_CLAUDE_EXTRA_ARGS="--settings <file>".
 
-## M4 Projects & git — built, awaiting user review (🛑 gate)
+## M4 Projects & git — accepted by user (2026-11-22)
 - HelmCore: `GitWorktree` (ProcessGitWorktree via /usr/bin/git, arg arrays, no --force, paths absolute + `--`), `ProjectService`, doc-link detection, optional `gh` PRs, store CRUD for projects/todos, snapshot changes (archived-only repos grouped, open todo counts). Schema unchanged.
 - UI: project view (live/archived/health banners), new-project sheet (⌘N), archive/resume, Todos tab CRUD, per-project dock tabs, beacon in empty states.
 - New-session picker (⌘T / `+` / project header): detects installed agents (Claude Code, Codex, Pi); ⌥↩ or the red button starts in bypass-permissions mode (Claude `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`; Pi has none). Never default, never remembered; tab shows a shield. Codex/Pi are launch-only (no hooks → state stays idle).
@@ -46,3 +46,11 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Destructive confirmations are token-styled ConfirmSheets (no more red-on-red system alerts; ↩ never confirms a destructive action). Debug ▸ Remove sample data (DEBUG only, sample ids only). Archive list lazy with per-repo cap.
 - Two-level (repo → project) searchable picker for todo project chips + "New project…". Todo ▶ / "Run todo" / ⌘↩: linked → agent picker for that project with the todo text as first prompt (prompt bound to that project); unlinked → "Run in which project?"; archived → Resume. New-project sheet skips the repo step when a repo is known ("Repository: X · Change").
 - Known gaps: ConfirmSheet ↩/⌘↩/esc defaults untested (harness cannot deliver key equivalents); confirmation state for remove/clear/delete lives in view @State; archive expansion is view-local.
+
+## M5 Command bar & approvals — started 2026-11-22 (user: "Start with M5. I am good on M4 for now.")
+- Backlog noted by user (not in plan): onboarding flow (memory: onboarding-flow.md).
+- M5 built (2026-11-23): ⌘K command bar (fuzzy, Needs-you/Actions/Recent/Jump, todo mode, 0.35 s arming on ⌘↩ actions), approvals backend (rules in `approval_rules`, byte-exact Bash-only match, helmd reads rules per request, fail-open, revoked re-check, one decision per request, 0600 log with hashes, 30-day prune), inline approval bar (⌥⌘↩, top overlay, full command, review mode + "Always allow this exact command"), rules sheet, single `AppShortcut` registry (disabled menu items swallow their key, so shortcuts never leak to a focused terminal — verified with a standalone AppKit check).
+- Review round fixed: ⌘K→⌘↩ approving unseen, ⌥⌘↩ with the bar hidden, arming clock thread/re-arm on pane change, revoke race, same-connection approve, hookGone on failed send, hidden/Zs/default-ignorable chars, hook strict reply parsing, log perms/hashing.
+- Real Claude (haiku, -p) check: (a) allowlisted+approve → ran, (b) no answer → timeout fall-through, not run, (c) other command → no approval offered, (d) helmd down → not run. 
+- Tests: HelmCore 235, HelmIPC 99, HelmShell 410, HelmAgents 32, HelmUI 20. `make test` now has a 10-minute per-package timeout (a hung run once blocked for hours).
+- NOT verified: XCUITest suite compiles but could not run (needs Accessibility approval for the runner in a GUI session); command-bar open <50 ms never measured in the live app; panel/NSPanel appearance, held-key repeat and beeps by eye.

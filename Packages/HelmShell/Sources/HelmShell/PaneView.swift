@@ -29,6 +29,7 @@ struct CenterActions {
     var onCloseShell: (String) -> Void = { _ in }
     var focusShell: @MainActor (String) -> Void = { _ in }
     var onDockEmpty: @MainActor () -> Void = {}   // last shell closed: focus returns to the agent
+    var approvalBar: @MainActor (_ sessionID: String) -> AnyView = { _ in AnyView(EmptyView()) }   // M5: overlay at the top of a running session's terminal
     var projectView: @MainActor () -> AnyView = { AnyView(PanePlaceholder(text: "Project", onResume: nil)) }
 }
 
@@ -87,8 +88,12 @@ struct PaneView: View {
         VStack(spacing: 0) {
             if showsHeader { PaneLabelHeader(session: session, hint: hint, focused: focused) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) { approvalOverlay }   // overlay, not layout: the terminal is never resized
         }
         .background(t.terminal.color)
+    }
+    @ViewBuilder private var approvalOverlay: some View {
+        if case .session(let id) = tab, session?.run == .running, !fixtureContent { actions.approvalBar(id).frame(maxHeight: 240) }   // ponytail: fixed cap, not 40% of the pane
     }
     @ViewBuilder private var content: some View {
         switch tab {

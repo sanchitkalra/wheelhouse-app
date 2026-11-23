@@ -11,11 +11,13 @@ final class DaemonSupervisor: @unchecked Sendable {
     private let helmd: String, env: [String: String], socket: String
     private let onRefresh: @Sendable () -> Void
     private let onHook: @Sendable (String?) -> Void
+    private let onApproval: @Sendable (ApprovalEvent) -> Void
     private let lock = NSLock()
     private var proc: Process?, conn: Connection?, stopped = false
 
-    init(helmd: String, db: String, socket: String, onRefresh: @escaping @Sendable () -> Void, onHook: @escaping @Sendable (String?) -> Void) {
-        self.helmd = helmd; self.socket = socket; self.onRefresh = onRefresh; self.onHook = onHook
+    init(helmd: String, db: String, socket: String, onRefresh: @escaping @Sendable () -> Void, onHook: @escaping @Sendable (String?) -> Void,
+         onApproval: @escaping @Sendable (ApprovalEvent) -> Void = { _ in }) {
+        self.helmd = helmd; self.socket = socket; self.onRefresh = onRefresh; self.onHook = onHook; self.onApproval = onApproval
         var e = ProcessInfo.processInfo.environment
         e["HELM_PARENT_PID"] = String(getpid())
         e["HELM_DB"] = db; e["HELM_SOCKET"] = socket
@@ -55,12 +57,38 @@ final class DaemonSupervisor: @unchecked Sendable {
         while !isStopped {
             if let c = try? Client.connect(path: socket) {
                 lock.lock(); conn = c; lock.unlock()
+                onApproval(.reset)   // before subscribing: the snapshot rebuilds the set (helmd's pendings never survive a restart)
                 c.send(Message(type: .subscribe))
                 onRefresh()   // catch up on anything missed while disconnected
-                while let m = c.receive() { if m.type == .stateChanged { onHook(m.sessionId); onRefresh() } }
+                while let m = c.receive() {
+                    if m.type == .stateChanged { onHook(m.sessionId); onRefresh() }
+                    else if let e = Self.approvalEvent(m) { onApproval(e) }
+                }
+                lock.lock(); conn = nil; lock.unlock()
+                onApproval(.reset)   // disconnected: no control may outlive the daemon
                 c.close()
             }
             Thread.sleep(forTimeInterval: 1)
         }
     }
+
+    /// approvalPending / approvalResolved -> UI events. Incomplete pushes are dropped (never a control without the raw command).
+    static func approvalEvent(_ m: Message) -> ApprovalEvent? {
+        switch m.type {
+        case .approvalPending:
+            guard let id = m.approvalId, let sid = m.sessionId, let cmd = m.command, let exp = m.expiresAt else { return nil }
+            return .pending(PendingApproval(id: id, sessionId: sid, tool: m.tool ?? "Bash", command: cmd, cwd: m.cwd, expiresAt: exp, shownAt: .distantPast))   // ApprovalCenter.apply stamps the real receipt time on the main actor
+        case .approvalResolved:
+            guard let id = m.approvalId else { return nil }
+            return .resolved(id: id, allowed: m.decision == .allow, reason: m.reason)
+        default: return nil
+        }
+    }
+}
+
+/// Approve echoes the exact raw command the user saw; helmd refuses anything else (I3).
+extension DaemonSupervisor: ApprovalSending {
+    func sendApprove(approvalId: String, command: String) { send(Message(type: .approve, command: command, approvalId: approvalId)) }
+    func sendDismiss(approvalId: String) { send(Message(type: .deny, approvalId: approvalId)) }
+    private func send(_ m: Message) { lock.lock(); let c = conn; lock.unlock(); c?.send(m) }
 }

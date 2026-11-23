@@ -9,7 +9,7 @@ struct SidebarView: View {
     var body: some View {
         let s = model.snapshot
         VStack(spacing: 8) {
-            NeedsYouStrip(s.needsYou, now: model.now) { model.select(projectID: $0.projectId) }
+            NeedsYouStrip(model.needsYouRows.map(\.stripItem), now: model.now) { model.select(projectID: $0.projectId) }
             SegmentedTabs([.init(id: "projects", title: "Projects", count: s.liveCount, systemImage: "square.stack.3d.up"),
                            .init(id: "todos", title: "Todos", count: s.openTodoCount, systemImage: "checkmark.square"),
                            .init(id: "watchers", title: "Watchers", count: s.watcherCount, systemImage: "eye")],

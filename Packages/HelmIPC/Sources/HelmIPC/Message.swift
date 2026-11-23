@@ -31,13 +31,14 @@ public struct Message: Codable, Sendable, Equatable {
     public var decision: Decision?
     public var state: SessionState?
     public var reason: String?
+    public var expiresAt: Int?       // unix seconds; approvalPending only
 
     public init(type: MessageType, sessionId: String? = nil, payload: String? = nil, tool: String? = nil,
                 command: String? = nil, cwd: String? = nil, approvalId: String? = nil,
-                decision: Decision? = nil, state: SessionState? = nil, reason: String? = nil) {
+                decision: Decision? = nil, state: SessionState? = nil, reason: String? = nil, expiresAt: Int? = nil) {
         self.type = type; self.sessionId = sessionId; self.payload = payload; self.tool = tool
         self.command = command; self.cwd = cwd; self.approvalId = approvalId
-        self.decision = decision; self.state = state; self.reason = reason
+        self.decision = decision; self.state = state; self.reason = reason; self.expiresAt = expiresAt
     }
 }
 

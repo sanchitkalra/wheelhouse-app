@@ -26,4 +26,13 @@ struct StoreSink: SessionSink {
               cur.title.hasPrefix("Claude Code") || cur.title.hasPrefix("Session ") else { return }
         run("setTitle") { try store.setSessionTitle(id: session, title) }
     }
+    func recordApproval(id: String, session: String, tool: String, command: String, cwd: String?, at: Int) -> Bool {
+        do { try store.insertPendingApproval(id: id, sessionId: session, tool: tool, command: command, cwd: cwd, at: at); return true }
+        catch { FileHandle.standardError.write(Data("helmd: recordApproval: \(error)\n".utf8)); return false }
+    }
+    func resolveApproval(id: String, decision: String, at: Int) {
+        guard let d = ApprovalDecisionRecord(rawValue: decision) else { return }
+        run("resolveApproval") { try store.resolvePendingApproval(id: id, decision: d, at: at) }
+    }
+    func expireUnresolvedApprovals(at: Int) { run("expireUnresolvedApprovals") { _ = try store.expireUnresolvedApprovals(at: at) } }
 }

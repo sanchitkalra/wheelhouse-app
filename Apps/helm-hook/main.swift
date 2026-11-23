@@ -82,7 +82,13 @@ while off < line.count {
 guard approval else { quit() }
 
 func now() -> Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
-let timeout = env("HELM_APPROVAL_TIMEOUT").flatMap { strtod($0, nil) > 0 ? strtod($0, nil) : nil } ?? 30
+// I5: wait = clamp(HELM_APPROVAL_TIMEOUT, 0.1...35), default 30 (unparseable = default). Deadline counts from the first read.
+let timeout: Double = {
+    guard let raw = env("HELM_APPROVAL_TIMEOUT") else { return 30 }
+    var end: UnsafeMutablePointer<CChar>?
+    let v = raw.withCString { p -> Double in let d = strtod(p, &end); return end == UnsafeMutablePointer(mutating: p) || (end?.pointee ?? 0) != 0 ? .nan : d }
+    return v.isNaN ? 30 : min(max(v, 0.1), 35)
+}()
 let deadline = now() + timeout
 var reply = [UInt8]()
 while !reply.contains(10) {
@@ -96,7 +102,16 @@ while !reply.contains(10) {
     if n <= 0 { quit() } // daemon went away
     reply += chunk[..<n]
 }
-if has(reply, "\"decision\":\"allow\"") {
+if let nl = reply.firstIndex(of: 10) { reply = Array(reply[..<nl]) }   // only the first line decides
+// Only a complete line (it ended at "\n"), shaped like an approvalDecision with decision allow, prints.
+// Strict enough without a JSON parser: ONE flat object (exactly one "{" and one "}", at the ends), the type once, the decision once.
+func occurrences(_ hay: [UInt8], _ needle: String) -> Int {
+    let n = Array(needle.utf8); var c = 0, i = 0
+    while i + n.count <= hay.count { if Array(hay[i..<(i + n.count)]) == n { c += 1; i += n.count } else { i += 1 } }
+    return c
+}
+let flat = reply.first == 123 && reply.last == 125 && reply.filter { $0 == 123 }.count == 1 && reply.filter { $0 == 125 }.count == 1
+if flat, occurrences(reply, "\"type\":\"approvalDecision\"") == 1, occurrences(reply, "\"decision\":") == 1, has(reply, "\"decision\":\"allow\"") {
     print("{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}")
 }
 quit()

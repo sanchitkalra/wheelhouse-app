@@ -3,12 +3,17 @@ import HelmIPC
 import HelmDaemon
 import HelmCore
 
-// helmd            run the daemon (env: HELM_SOCKET, HELM_DB (persist to the app's SQLite; unset = memory only), HELM_LOG, HELM_ALLOWLIST, HELM_APPROVAL_TIMEOUT)
+// helmd            run the daemon (env: HELM_SOCKET, HELM_DB (persist to the app's SQLite; unset = memory only), HELM_LOG, HELM_ALLOWLIST (only without HELM_DB), HELM_APPROVAL_TIMEOUT (the hook's wait; helmd holds 2 s less))
 // helmd --watch    print state changes and pending approvals
 // helmd --approve <id>
 let args = CommandLine.arguments.dropFirst()
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// Waits up to 3 s for the reply to our approve (a `stale` resolved, or the matching resolution).
+func next(_ c: Connection, _ id: String) -> Message? {
+    while let m = c.receive(timeout: 3) { if m.type == .approvalResolved, m.approvalId == id { return m } }
+    return nil
+}
 func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
 
 switch args.first {
@@ -19,21 +24,35 @@ case "--watch":
         switch m.type {
         case .stateChanged: print("state \(m.sessionId ?? "?") \(m.state?.rawValue ?? "?") \(m.reason ?? "")")
         case .approvalPending: print("pending \(m.approvalId ?? "?") \(m.sessionId ?? "?") \(m.command ?? "")")
-        case .approvalResolved: print("resolved \(m.approvalId ?? "?") \(m.decision?.rawValue ?? "?")")
+        case .approvalResolved: print("resolved \(m.approvalId ?? "?") \(m.decision?.rawValue ?? "?") \(m.reason ?? "")")
         default: break
         }
     }
 case "--approve":
     guard args.count == 2, let id = args.dropFirst().first else { fail("usage: helmd --approve <id>") }
     guard let c = try? Client.connect() else { fail("helmd: cannot connect to \(IPC.socketPath())") }
-    c.send(Message(type: .approve, approvalId: id))
-    c.close() // ponytail: no ack; --watch shows `resolved`
-case nil:
-    var sink: StoreSink?
-    if let db = ProcessInfo.processInfo.environment["HELM_DB"], !db.isEmpty {
-        do { sink = StoreSink(store: try HelmStore(path: db)) } catch { fail("helmd: cannot open HELM_DB: \(error)") }
+    c.send(Message(type: .subscribe))   // learn the exact command from the snapshot, then echo it
+    while let m = c.receive(timeout: 3) {
+        if m.type == .approvalPending, m.approvalId == id, let cmd = m.command {
+            c.send(Message(type: .approve, command: cmd, approvalId: id))
+            if let r = next(c, id), r.reason == "stale" { fail("helmd: approval \(id) is stale") }
+            c.close(); exit(0)
+        }
     }
-    let d = Daemon(config: .fromEnv(), sink: sink)
+    fail("helmd: no pending approval \(id)")
+case nil:
+    var sink: StoreSink?, policy: ApprovalPolicy?
+    if let db = ProcessInfo.processInfo.environment["HELM_DB"], !db.isEmpty {
+        do {
+            let store = try HelmStore(path: db)
+            sink = StoreSink(store: store); policy = StoreRuleSource(store: store)
+            try store.expireUnresolvedApprovals(at: Int(Date().timeIntervalSince1970))   // I6: never replayed
+            DispatchQueue.global(qos: .utility).async {   // N7: 30-day retention, off the hot path
+                _ = try? store.pruneResolvedApprovals(before: Int(Date().timeIntervalSince1970) - 30 * 86_400)
+            }
+        } catch { fail("helmd: cannot open HELM_DB: \(error)") }
+    }
+    let d = Daemon(config: .fromEnv(), sink: sink, policy: policy)
     do { try d.start() } catch { fail("helmd: \(error)") }
     signal(SIGTERM, SIG_IGN)
     let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)

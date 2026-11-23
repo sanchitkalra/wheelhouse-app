@@ -33,6 +33,7 @@ public final class Connection: @unchecked Sendable {
     private let closeLock = NSLock()
     private var closed = false
     public let id = UUID().uuidString
+    static let maxLine = 1 << 20
 
     init(fd: Int32) { self.fd = fd }
     deinit { close() }
@@ -60,6 +61,10 @@ public final class Connection: @unchecked Sendable {
             if let nl = buffer.firstIndex(of: 10) {
                 let line = Data(buffer[..<nl]); buffer.removeSubrange(...nl)
                 if let m = try? JSONDecoder().decode(Message.self, from: line) { return m }
+                // N10: an approvalRequest we cannot decode: answer now instead of leaving the hook to wait out its deadline.
+                if (try? JSONSerialization.jsonObject(with: line) as? [String: Any])?["type"] as? String == "approvalRequest" {
+                    send(Message(type: .approvalDecision, decision: .fallThrough))
+                }
                 continue
             }
             var wait: Int32 = -1
@@ -76,6 +81,7 @@ public final class Connection: @unchecked Sendable {
             if n < 0 { if errno == EINTR { continue }; return nil }
             if n == 0 { return nil }
             buffer.append(contentsOf: chunk[..<n])
+            if buffer.count > Self.maxLine, !buffer.contains(10) { close(); return nil }   // unterminated flood: drop the peer
         }
     }
 

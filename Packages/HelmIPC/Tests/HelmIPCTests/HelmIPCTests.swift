@@ -30,7 +30,7 @@ private let gradle = #"./gradlew :payments:test --tests "*BioKycCallback*""#
         let pending = try #require(next(sub) { $0.type == .approvalPending })
         #expect(pending.command == gradle)
         #expect(box.value == nil) // hook is blocked
-        sub.send(Message(type: .approve, approvalId: pending.approvalId))
+        sub.send(Message(type: .approve, command: pending.command, approvalId: pending.approvalId))
         #expect(next(sub) { $0.type == .approvalResolved }?.decision == .allow)
         box.wait()
         #expect(box.value?.stdout == allowJSON + "\n" && box.value?.status == 0)
@@ -136,7 +136,7 @@ private let gradle = #"./gradlew :payments:test --tests "*BioKycCallback*""#
         p.standardOutput = o; p.standardInput = FileHandle.nullDevice
         try p.run()
         let pending = try #require(next(sub) { $0.type == .approvalPending })
-        sub.send(Message(type: .approve, approvalId: pending.approvalId))
+        sub.send(Message(type: .approve, command: pending.command, approvalId: pending.approvalId))
         let out = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
         #expect(out.contains("approved by Helm"))

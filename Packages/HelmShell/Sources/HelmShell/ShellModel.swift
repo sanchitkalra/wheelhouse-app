@@ -108,6 +108,17 @@ public final class ShellModel {
     @ObservationIgnored var git: (any GitWorktree)?
     @ObservationIgnored var pullRequestSource: (any PullRequestSource)?
     @ObservationIgnored var inspectionTask: Task<Void, Never>?
+    // MARK: M5 approvals (ShellModel+Approvals.swift)
+    public let approvals = ApprovalCenter()
+    public var rulesSheetOpen = false
+    var permissionRequests: [String: PermissionRequestInfo] = [:]   // waiting session -> its latest permission request (raw command), see refreshPermissionRequests
+    @ObservationIgnored var approvalVisibleKey: String?   // what the approve key would act on, if it were pressed now (rearm bookkeeping)
+    @ObservationIgnored var approvalTrackGen = 0
+    public var alwaysAllow: AlwaysAllowRequest?          // non-nil = the "Always allow this exact command?" sheet is presented
+    // MARK: M5 command bar (ShellModel+CommandBar.swift)
+    public let commandBar = CommandBarModel()
+    @ObservationIgnored public var commandBarPresenter: (any CommandBarPresenting)? { didSet { commandBarPresenter?.onFocusFallback = { [weak self] in self?.focusSelectedTerminal() }; trackApprovalVisibility() } }
+    @ObservationIgnored let commandBarSupport = CommandBarSupport()   // caches + observation bookkeeping (extensions cannot store)
 
     public init(defaults: UserDefaults = .standard, sessions: [StaticSession] = [], snapshot: SidebarSnapshot = SidebarSnapshot(groups: [], needsYou: [], todos: []),
                 now: Int = Int(Date().timeIntervalSince1970)) {
@@ -120,6 +131,8 @@ public final class ShellModel {
         self.now = now
         if let d = defaults.data(forKey: Self.layoutKey), let l = try? JSONDecoder().decode(ShellLayout.self, from: d) { layout = l.clamped() } else { layout = ShellLayout() }
         selectedProjectID = snapshot.groups.first?.live.first?.id
+        startCommandBarTracking()
+        trackApprovalVisibility()
     }
 
     func endResize() { resizing = false; persist() }
@@ -164,14 +177,13 @@ public final class ShellModel {
     }
     public func apply(_ s: SidebarSnapshot, now: Int = Int(Date().timeIntervalSince1970)) {
         snapshot = s; self.now = now
-        defer { rebuildOverview() }
+        defer { rebuildOverview(); refreshPermissionRequests() }
         if selectedProject == nil { selectedProjectID = s.groups.first?.live.first?.id }
     }
 
     // MARK: stubs (real behaviour: M5 / later)
     /// ⌘T: a new shell when the dock has focus, else the agent picker.
     public func newSession() { lastCommand = "newSession"; if dockHasFocus { sendDock(.new) } else { openAgentPicker() } }
-    public func openCommandBar() { lastCommand = "commandBar" }
     public func splitCenter() { lastCommand = "split"; center.toggleSplit(); select(tab: center.selected) }
 
     // MARK: store

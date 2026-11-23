@@ -10,9 +10,12 @@ import HelmTerminal
 @MainActor final class RecordingBackend: TerminalBackend {
     var started: [String] = [], released: [String] = []
     var shells: [(id: String, cwd: String?)] = []
+    /// M5: what `focusedID()` answers ("s1" = an agent terminal, "dock:p1:1" = a dock shell) and which ids were asked to take focus.
+    var focused: String?, focusCalls: [String] = []
+    func focusedID() -> String? { focused }
     func start(id: String, launch: TerminalLaunch, onExit: @escaping (Int32?) -> Void) { started.append(id) }
     func release(id: String) { released.append(id) }
-    func focus(id: String) {}
+    func focus(id: String) { focusCalls.append(id) }
     func terminalView(id: String) -> AnyView { AnyView(EmptyView()) }
     func shellView(id: String, cwd: String?) -> AnyView { shells.append((id, cwd)); return AnyView(EmptyView()) }
 }

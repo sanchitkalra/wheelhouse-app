@@ -1,26 +1,30 @@
 import Foundation
 import HelmIPC
 import HelmAgents
+import CryptoKit
 
 public struct DaemonConfig: Sendable {
     public var socketPath: String
     public var logPath: String?
     public var allowlistPath: String?
+    /// Absolute hold time in seconds. `fromEnv` derives it from the hook's wait (see `hold(forHookTimeout:)`).
     public var approvalTimeout: TimeInterval
 
-    public init(socketPath: String, logPath: String? = nil, allowlistPath: String? = nil, approvalTimeout: TimeInterval = 30) {
+    public init(socketPath: String, logPath: String? = nil, allowlistPath: String? = nil, approvalTimeout: TimeInterval = 28) {
         self.socketPath = socketPath; self.logPath = logPath
         self.allowlistPath = allowlistPath; self.approvalTimeout = approvalTimeout
     }
-    public static func fromEnv(_ e: [String: String] = ProcessInfo.processInfo.environment) -> DaemonConfig {
-        DaemonConfig(socketPath: IPC.socketPath(e), logPath: e["HELM_LOG"], allowlistPath: e["HELM_ALLOWLIST"],
-                     approvalTimeout: e["HELM_APPROVAL_TIMEOUT"].flatMap(Double.init) ?? 30)
+    /// helm-hook waits T = clamp(HELM_APPROVAL_TIMEOUT, 0.1...35) (default 30); helmd holds max(0.5, T - 2) so it always resolves first.
+    public static func hold(forHookTimeout raw: String?) -> TimeInterval {
+        let t = raw.flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } ?? 30
+        return max(0.5, min(max(t, 0.1), 35) - 2)
     }
-}
-
-/// Exact-match allowlist: one command per line, no trimming, no globs, never prefix.
-public func isAllowlisted(_ command: String, allowlist: String) -> Bool {
-    allowlist.split(separator: "\n", omittingEmptySubsequences: true).contains { $0 == command[...] }
+    /// With HELM_DB set the legacy HELM_ALLOWLIST is ignored (a stray env var must not widen the allowlist).
+    public static func fromEnv(_ e: [String: String] = ProcessInfo.processInfo.environment) -> DaemonConfig {
+        let db = !(e["HELM_DB"] ?? "").isEmpty
+        return DaemonConfig(socketPath: IPC.socketPath(e), logPath: e["HELM_LOG"], allowlistPath: db ? nil : e["HELM_ALLOWLIST"],
+                            approvalTimeout: hold(forHookTimeout: e["HELM_APPROVAL_TIMEOUT"]))
+    }
 }
 
 /// Persistence hook (helmd wires HelmStore). Calls must not throw; implementations swallow/log errors.
@@ -32,6 +36,16 @@ public protocol SessionSink: Sendable {
     func setAgentSessionId(session: String, _ id: String)
     /// Implementation sets the title only if it is still the default ("Claude Code …" / "Session …").
     func setTitleIfDefault(session: String, _ title: String)
+    /// false = could not persist => the daemon falls through (no durable record, no approve control).
+    func recordApproval(id: String, session: String, tool: String, command: String, cwd: String?, at: Int) -> Bool
+    /// decision: "allow" | "deny" | "fallthrough".
+    func resolveApproval(id: String, decision: String, at: Int)
+    func expireUnresolvedApprovals(at: Int)
+}
+public extension SessionSink {
+    func recordApproval(id: String, session: String, tool: String, command: String, cwd: String?, at: Int) -> Bool { true }
+    func resolveApproval(id: String, decision: String, at: Int) {}
+    func expireUnresolvedApprovals(at: Int) {}
 }
 
 /// First prompt line collapsed to one line, trimmed, <= 60 chars; nil if empty.
@@ -53,25 +67,32 @@ func nextState(_ e: AgentEvent) -> (SessionState, String?)? {
     }
 }
 
-/// Single writer of session state. All mutation under `lock`.
+/// Single writer of session state. All mutation under `lock`. Approval flow: Daemon+Approvals.swift.
 public final class Daemon: @unchecked Sendable {
-    struct Pending { let id: String, sessionId: String, command: String, conn: Connection }
-    private let config: DaemonConfig
+    struct Pending { let id: String, sessionId: String, tool: String, command: String, cwd: String?, expiresAt: Int, conn: Connection }
+    let config: DaemonConfig
     private var server: Server?
-    private let lock = NSLock()
+    let lock = NSLock()
     private var states = [String: (SessionState, String?)]()
     private var subscribers = [String: Connection]()
-    private var pending = [String: Pending]()
+    var pending = [String: Pending]()
     private let adapter = ClaudeCodeAdapter()
-    private let sink: SessionSink?
+    let sink: SessionSink?
+    let policy: ApprovalPolicy
 
-    /// sink nil = memory-only.
-    public init(config: DaemonConfig, sink: SessionSink? = nil) { self.config = config; self.sink = sink }
+    /// sink nil = memory-only. policy nil = FileAllowlistPolicy(config.allowlistPath) if set, else never allowlisted.
+    public init(config: DaemonConfig, sink: SessionSink? = nil, policy: ApprovalPolicy? = nil) {
+        self.config = config; self.sink = sink
+        self.policy = policy ?? config.allowlistPath.map { FileAllowlistPolicy(path: $0) } ?? NeverAllowlisted()
+    }
 
     public func start() throws {
         let s = Server(path: config.socketPath,
                        handler: { [self] m, c in handle(m, c) },
-                       onClose: { [self] c in lock.lock(); subscribers[c.id] = nil; lock.unlock() })
+                       onClose: { [self] c in
+                           lock.lock(); subscribers[c.id] = nil; lock.unlock()
+                           connectionClosed(c)
+                       })
         try s.start()
         server = s
     }
@@ -79,13 +100,15 @@ public final class Daemon: @unchecked Sendable {
 
     public func state(of session: String) -> SessionState? { lock.lock(); defer { lock.unlock() }; return states[session]?.0 }
 
+    var subscriberList: [Connection] { lock.lock(); defer { lock.unlock() }; return Array(subscribers.values) }
+
     func handle(_ m: Message, _ conn: Connection) {
         switch m.type {
         case .subscribe:
             lock.lock(); subscribers[conn.id] = conn
-            let snap = states; let pend = Array(pending.values); lock.unlock()
+            let snap = states; let pend = pending.values.sorted { $0.expiresAt < $1.expiresAt }; lock.unlock()
             for (sid, st) in snap { conn.send(Message(type: .stateChanged, sessionId: sid, state: st.0, reason: st.1)) }
-            for p in pend { conn.send(Message(type: .approvalPending, sessionId: p.sessionId, command: p.command, approvalId: p.id)) }
+            for p in pend { conn.send(pendingMessage(p)) }
         case .event:
             guard let sid = m.sessionId, let payload = m.payload else { return }
             log(["type": "event", "sessionId": sid, "payload": payload])
@@ -96,8 +119,8 @@ public final class Daemon: @unchecked Sendable {
                 apply(ev, sid, title: title)
             }
         case .approvalRequest: approvalRequest(m, conn)
-        case .approve: resolve(m.approvalId, allow: true)
-        case .deny: resolve(m.approvalId, allow: false)
+        case .approve: userAnswer(m, conn, allow: true)
+        case .deny: userAnswer(m, conn, allow: false)
         default: break
         }
     }
@@ -121,8 +144,12 @@ public final class Daemon: @unchecked Sendable {
         if let (st, reason) = nextState(ev) { sink.setState(session: sid, state: st, reason: reason, at: now) }
     }
 
-    private func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil) {
+    func apply(_ ev: AgentEvent, _ sid: String, title: String? = nil) {
         if let sink, !sink.knows(session: sid) { return } // unknown session: ignore, never create rows
+        switch ev {   // the session moved on: any held approval is dead (Notification / file edits do not count)
+        case .working, .turnFinished, .sessionEnded, .sessionStarted: supersede(session: sid)
+        default: break
+        }
         persist(ev, sid, title: title)
         guard let (st, reason) = nextState(ev) else { return }
         lock.lock()
@@ -134,45 +161,23 @@ public final class Daemon: @unchecked Sendable {
         }
     }
 
-    private func approvalRequest(_ m: Message, _ conn: Connection) {
-        guard let sid = m.sessionId, sink?.knows(session: sid) ?? true else {   // unknown session: never auto-approve
-            conn.send(Message(type: .approvalDecision, decision: .fallThrough)); return
-        }
-        var tool = m.tool, command = m.command, cwd = m.cwd
-        if let p = m.payload, let ev = try? adapter.parse(event: Data(p.utf8)),
-           case .needsPermission(let t, let c, let w) = ev { tool = tool ?? t; command = command ?? c; cwd = cwd ?? w }
-        log(["type": "approvalRequest", "sessionId": sid, "tool": tool ?? "", "command": command ?? ""])
-        apply(.needsPermission(tool: tool ?? "unknown", command: command, cwd: cwd), sid)
-
-        let list = config.allowlistPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
-        guard tool == "Bash", let command, isAllowlisted(command, allowlist: list) else {
-            conn.send(Message(type: .approvalDecision, sessionId: sid, decision: .fallThrough)); return
-        }
-        let p = Pending(id: UUID().uuidString, sessionId: sid, command: command, conn: conn)
-        lock.lock(); pending[p.id] = p; let subs = Array(subscribers.values); lock.unlock()
-        subs.forEach { $0.send(Message(type: .approvalPending, sessionId: sid, command: command, approvalId: p.id)) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + config.approvalTimeout) { [self] in resolve(p.id, allow: false) }
-    }
-
-    /// Approve -> allow. Deny / timeout -> fallthrough (native prompt decides). No-op if already resolved.
-    private func resolve(_ id: String?, allow: Bool) {
-        guard let id else { return }
-        lock.lock(); let p = pending.removeValue(forKey: id); let subs = Array(subscribers.values); lock.unlock()
-        guard let p else { return }
-        let d: Decision = allow ? .allow : .fallThrough
-        p.conn.send(Message(type: .approvalDecision, sessionId: p.sessionId, approvalId: id, decision: d))
-        log(["type": "approvalResolved", "sessionId": p.sessionId, "decision": d.rawValue])
-        subs.forEach { $0.send(Message(type: .approvalResolved, sessionId: p.sessionId, approvalId: id, decision: d)) }
-        if allow { apply(.working, p.sessionId) }
-    }
-
-    private func log(_ fields: [String: String]) {
+    func log(_ fields: [String: String]) {
         guard let path = config.logPath else { return }
-        var f = fields; f["ts"] = ISO8601DateFormatter().string(from: Date())
+        var f = fields
+        if ProcessInfo.processInfo.environment["HELM_LOG_FULL"] != "1" {   // N7: commands may hold secrets; log length + short hash only
+            for k in ["command", "payload"] { if let v = f[k] { f[k] = nil; f[k + "Len"] = String(v.utf8.count); f[k + "Hash"] = shortHash(v) } }
+            if let r = f["reason"], r.hasPrefix("Permission") { f["reason"] = "Permission · \(shortHash(r))" }
+        }
+        f["ts"] = ISO8601DateFormatter().string(from: Date())
         guard var data = try? JSONSerialization.data(withJSONObject: f, options: [.sortedKeys]) else { return }
         data.append(10)
         lock.lock(); defer { lock.unlock() }
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        if !FileManager.default.fileExists(atPath: path) {
+            FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
         if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(data); try? h.close() }
     }
 }
+
+/// Stable 8-byte SHA-256 prefix (hex) for correlating log lines without revealing the text.
+func shortHash(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }

@@ -21,6 +21,9 @@ struct HelmApp: App {
         }
         let m = ShellModel()
         let db = Self.dbPath(), socket = Self.socketPath()
+        #if DEBUG
+        if let seed = ProcessInfo.processInfo.environment["HELM_UITEST_SEED"], !seed.isEmpty, let store = try? HelmStore(path: db) { UITestSeed.apply(seed, to: store) }
+        #endif
         do { m.attach(store: try HelmStore(path: db), git: ProcessGitWorktree(), pullRequests: GhPullRequestSource(), folderPicker: OpenPanelFolderPicker()) }   // attach once, here
         catch { log.error("could not open store: \(error.localizedDescription, privacy: .public)") }   // app keeps running, empty
         setenv("HELM_FAKE_AGENT", Helpers.path("fake-agent"), 0)   // FakeAgentAdapter reads it; an explicit env value wins
@@ -29,7 +32,10 @@ struct HelmApp: App {
         let helmd = ProcessInfo.processInfo.environment["HELM_HELMD"].flatMap { $0.isEmpty ? nil : $0 } ?? Helpers.path("helmd")
         supervisor = DaemonSupervisor(helmd: helmd, db: db, socket: socket,
                                       onRefresh: { Task { @MainActor in m.refresh() } },
-                                      onHook: { id in Task { @MainActor in m.manager?.noteHook(sessionId: id) } })
+                                      onHook: { id in Task { @MainActor in m.manager?.noteHook(sessionId: id) } },
+                                      onApproval: { e in DispatchQueue.main.async { MainActor.assumeIsolated { m.approvals.apply(e) } } })   // FIFO: reset/snapshot/resolved keep their order
+        m.approvals.sender = supervisor
+        m.commandBarPresenter = CommandBarPanelController(shell: m)   // pre-builds the ⌘K panel shortly after launch
         supervisor.start()
         #if DEBUG
         if let n = ProcessInfo.processInfo.environment["HELM_DEBUG_AUTOSTART"].flatMap(Int.init) {   // e2e: N fake-agent sessions in the first project

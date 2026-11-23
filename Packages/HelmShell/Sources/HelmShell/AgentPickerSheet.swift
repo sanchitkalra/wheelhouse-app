@@ -37,7 +37,7 @@ struct AgentPickerSheet: View {
                 Spacer()
             }.padding(.horizontal, 16).frame(height: 30)
         }
-        .frame(width: 460).background(t.panel.color)
+        .frame(width: 460).background(t.panel.color).accessibilityIdentifier("agentPicker")
         .focusable().focused($focused).focusEffectDisabled().onAppear { focused = true }
         .onKeyPress(.upArrow) { sel = max(0, sel - 1); return .handled }
         .onKeyPress(.downArrow) { sel = min(max(agents.count - 1, 0), sel + 1); return .handled }

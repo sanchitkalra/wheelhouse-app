@@ -1,0 +1,5 @@
+{"emit":"SessionStart"}
+{"emit":"UserPromptSubmit"}
+{"after_ms":300,"emit":"PermissionRequest","tool":"Bash","command":"./gradlew :payments:test --tests \"*BioKycCallback*\""}
+{"emit":"Stop"}
+{"hold":true}

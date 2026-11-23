@@ -19,7 +19,7 @@ final class FakeSink: SessionSink, @unchecked Sendable {
         let sock = "/tmp/h-" + String(UUID().uuidString.prefix(8)) + ".sock"
         let sink = FakeSink()
         let d = Daemon(config: .init(socketPath: sock), sink: sink)
-        try d.start(); defer { d.stop(); try? FileManager.default.removeItem(atPath: sock) }
+        daemonStartLock.lock(); try d.start(); daemonStartLock.unlock(); defer { d.stop(); try? FileManager.default.removeItem(atPath: sock) }
         let sub = try Client.connect(path: sock); sub.send(Message(type: .subscribe)); usleep(50_000)
         let c = try Client.connect(path: sock)
         func send(_ sid: String, _ obj: [String: Any]) {
