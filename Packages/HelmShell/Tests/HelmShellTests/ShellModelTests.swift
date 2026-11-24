@@ -15,6 +15,19 @@ struct ShellModelTests {
     }
     func model(_ d: UserDefaults) -> ShellModel { ShellModel(defaults: d, sessions: StaticSession.samples, snapshot: .sample(now: Self.now), now: Self.now) }
 
+    @Test func dockOpenStateIsPerProject() {
+        let m = model(suite())
+        let ids = m.snapshot.groups.flatMap { $0.live.map(\.id) }
+        #expect(ids.count >= 2)
+        let a = ids[0], b = ids[1]
+        m.selectedProjectID = a; m.layout.dockOpen = true
+        m.selectedProjectID = b; #expect(!m.layout.dockOpen, "a project never opened starts minimised")
+        m.selectedProjectID = a; #expect(m.layout.dockOpen, "A keeps its open dock")
+        m.layout.dockOpen = false
+        m.selectedProjectID = b; m.layout.dockOpen = true
+        m.selectedProjectID = a; #expect(!m.layout.dockOpen, "A keeps its minimised dock")
+    }
+
     @Test func togglesFlipLayout() {
         let m = model(suite())
         #expect(!m.layout.sidebarCollapsed && !m.layout.dockOpen && m.layout.readerOpen)

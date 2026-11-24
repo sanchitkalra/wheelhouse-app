@@ -66,7 +66,14 @@ public final class ShellModel {
     public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() } } }
     public var snapshot: SidebarSnapshot
     public var now: Int
-    public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { syncTabs(selectFirst: true); reloadProjectData() } } }
+    public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { swapDockState(from: oldValue); syncTabs(selectFirst: true); reloadProjectData() } } }
+    /// Dock open/minimised per project (in memory; a project never opened starts minimised). `layout.dockOpen` is the selected project's value.
+    private var dockOpenByProject: [String: Bool] = [:]
+    private func swapDockState(from old: String?) {
+        guard let old else { return }   // first selection (launch): keep the persisted value
+        dockOpenByProject[old] = layout.dockOpen
+        layout.dockOpen = selectedProjectID.flatMap { dockOpenByProject[$0] } ?? false
+    }
     public var selectedTab: CenterTab
     public var section = "projects"
     public var collapsedRepos: Set<String> = []

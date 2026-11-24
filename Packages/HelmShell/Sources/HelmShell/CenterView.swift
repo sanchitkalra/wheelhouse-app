@@ -49,9 +49,6 @@ struct CenterView: View {
         .background(t.terminal.color)
         .onChange(of: model.center.selected) { _, new in if model.selectedTab != new { model.select(tab: new) } }
         .onChange(of: model.center.focusedPane) { _, _ in model.focusSelectedTerminal() }
-        .onChange(of: model.layout.dockOpen) { _, open in if open { ensureShell() } }
-        .onChange(of: model.selectedProjectID) { _, _ in if model.layout.dockOpen { ensureShell() } }
-        .onAppear { if model.layout.dockOpen { ensureShell() } }
         .onChange(of: model.dockCommand) { _, c in runDock(c.kind) }
         .onChange(of: model.dockFocusTick) { _, _ in
             ensureShell()
@@ -83,6 +80,7 @@ struct CenterView: View {
             if let id = dock.selected { actions.focusShell(id) }
         }
     }
+    /// Only an explicit open (⌘J / ⌘`) creates a shell; switching projects never does, so a project with none stays as it was left.
     private func ensureShell() { if !fixtureContent && dock.tabs.isEmpty { dock.add() } }
     private var shellActions: CenterActions {
         var a = actions
