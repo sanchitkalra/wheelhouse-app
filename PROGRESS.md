@@ -63,3 +63,11 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Throwaway sessions: quick sessions not under any project (recommended: a reserved non-git "Scratch" project, no schema change; promote to a real project later).
 - DONE 2026-11-23: drag and drop files/images/text onto terminal panes (shell-escaped paths pasted at the prompt, never a newline; images via temp PNG). Not yet: drop highlight, dropping a folder on the sidebar to start a project.
 
+- Diff reviewer with comments (user 2026-11-23): GitHub-style diff review of the PR(s) a session generated; inline comments go straight back to the agent as input to that session. Builds on the M6 reader's diff view. Open: post comments to GitHub too, or agent-only? how are they delivered (paste into the pane vs. queued)?
+- M6 decisions (user 2026-11-23): ⌘-click on a terminal path/URL opens it in the reader (Ghostty OPEN_URL; resolve relative to session cwd; `:line:col` scrolls); the reader auto-opens ONLY files the user opens, NOT agent edits (overrides HELM_PLAN auto-open; FSEvents still live-reloads open tabs and marks "editing"); images render inline.
+- Diff reviewer decisions (user 2026-11-23): comments go to the agent ONLY (nothing posted to GitHub); queued and submitted as one batch on "Submit review".
+- Reader full mode (user 2026-11-23): reader can expand to a full-window tab (beyond the ~50% focus mode) for reading/reviewing; state (tabs, scroll, unsent comments) preserved across side/focus/full; ⇧⌘↩ cycles (key to confirm); diff reviewer defaults to full.
+- Extension system (user 2026-11-24, not in plan, after M6/M7): extensions third parties can build. First two: Postgres DB viewer (FK-jump navigation, ⌘[ ⌘], config-defined links) and an AWS extension (DynamoDB); the viewer emits typed external links the AWS extension resolves, brokered by the host. See memory db-viewer-extension.
+- M6 path detection (user 2026-11-24): rely on Ghostty's built-in detection first; roll our own (rejoin hard-wrapped paths) only if it falls short on real output.
+- M6 UI (user 2026-11-24): expand/collapse icon (diagonal double arrow) in reader header toggles full-window reading; label + tooltip with shortcut; glyph test.
+- Order change (user 2026-11-24): build throwaway sessions (M-T) BEFORE M6. M6 contract written, awaiting the user's answers to 10 open questions.
