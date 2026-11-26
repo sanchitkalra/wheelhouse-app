@@ -87,6 +87,9 @@ public final class ReaderModel {
         return id
     }
 
+    /// Called after the last tab closes; the shell hides the reader pane then (nothing left to show).
+    public var onEmpty: (() -> Void)?
+
     public func close(_ id: String) {
         guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
         let path = tabs[i].path
@@ -98,6 +101,7 @@ public final class ReaderModel {
         watcher.watch(watchedPaths)
         if content?.id == id { content = nil }
         if diff?.id == id { diff = nil }
+        defer { if tabs.isEmpty { onEmpty?() } }
         guard activeID == id else { return }
         if tabs.isEmpty { activeID = nil; outline = []; htmlReport = nil; shown = nil; bridge?.send(.clear) }
         else { activeID = nil; activate(tabs[min(i, tabs.count - 1)].id) }   // the right neighbour, else the left one

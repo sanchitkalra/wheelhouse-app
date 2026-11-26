@@ -98,6 +98,15 @@ import HelmTerminal
     }
 
     // MARK: opening
+    @Test func closingLastReaderTabHidesPane() {
+        let m = model(); let (probe, _) = fakes(m)
+        probe.files["/w/a.md"] = .regular
+        #expect(m.openInReader(.file(path: "/w/a.md", line: nil, column: nil), origin: .userAction))
+        let reader = m.activeReaderModel!
+        #expect(m.readerVisible)
+        reader.close(reader.activeID!)
+        #expect(reader.tabs.isEmpty && !m.readerVisible)
+    }
     @Test func terminalLinksResolveAgainstTheTerminalsCwd() {
         let m = model(); let (probe, urls) = fakes(m)
         let pid = m.selectedProjectID!, cwd = m.selectedCwd!

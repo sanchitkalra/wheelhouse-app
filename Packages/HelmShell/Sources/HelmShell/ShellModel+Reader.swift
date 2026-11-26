@@ -63,6 +63,10 @@ extension ShellModel {
     public func readerModel(forProject id: String) -> ReaderModel {
         if let m = readerModels[id] { return m }
         let m = readerServices.makeModel()
+        m.onEmpty = { [weak self] in   // closing the last tab closes the pane (only the selected project's pane is on screen)
+            guard let self, self.selectedProjectID == id, self.readerVisible else { return }
+            self.toggleReader()
+        }
         readerModels[id] = m
         return m
     }

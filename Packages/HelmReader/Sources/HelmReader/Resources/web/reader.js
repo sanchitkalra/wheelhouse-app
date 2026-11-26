@@ -126,7 +126,7 @@
   }
   function show(m) {
     cur = { tabId: m.tabId, render: m.render, data: m };
-    document.documentElement.style.setProperty('--measure', m.measure ? m.measure + 'px' : 'none');
+    if (m.measure != null) document.documentElement.style.setProperty('--measure', m.measure ? m.measure + 'px' : 'none');   // absent = keep what the theme message set (size-driven), else a re-show (Source -> Preview) lost the 600 px measure
     if (!draw(m)) return;
     if (m.line != null) scrollToLine(m.line);
     else scroller().scrollTop = m.scrollY || 0;

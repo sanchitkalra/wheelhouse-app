@@ -46,6 +46,20 @@ import Foundation
         #expect(h.renderedCount == n)
         #expect(abs((await h.js("window.scrollY") as? Double ?? -1) - 800) <= 1)
     }
+    @Test func reshowWithoutMeasureKeepsThemeMeasure() async throws {
+        guard await WebKitGate.available() else { return }
+        let h = ReaderHarness(size: CGSize(width: 900, height: 600))
+        #expect(await h.show(Show(tabId: "t1", render: .markdown, title: "a.md", text: "# Preview")))
+        var theme = ReaderTheme.make(.dark); theme.vars["--measure"] = "600px"
+        h.host.send(.theme(theme))
+        let initial = h.renderedCount
+        h.host.send(.show(Show(tabId: "t1", render: .code, title: "a.md", text: "# Preview")))
+        #expect(await until(5) { h.renderedCount > initial })
+        let source = h.renderedCount
+        h.host.send(.show(Show(tabId: "t1", render: .markdown, title: "a.md", text: "# Preview")))
+        #expect(await until(5) { h.renderedCount > source })
+        #expect(await h.js("getComputedStyle(document.querySelector('.md')).maxWidth") as? String == "600px")
+    }
     @Test func updateKeepsScrollTop() async throws {
         guard await WebKitGate.available() else { return }
         let h = ReaderHarness(size: CGSize(width: 700, height: 600))
