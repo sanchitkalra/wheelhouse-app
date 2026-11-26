@@ -13,7 +13,8 @@ public struct ShellCommands: Commands {
     }
     /// Availability beyond the context table.
     private func extraEnabled(_ s: AppShortcut) -> Bool {
-        switch s {
+        guard KeyRouting.behaviour(s, in: model.keyContext, reader: model.readerKeyState) == .run else { return false }   // reader-only keys, full mode
+        return switch s {
         case .archiveProject: model.selectedProjectID != nil && model.viewedArchivedID == nil
         case .approvePending: model.selectedPaneSessionID != nil   // enabled on any session pane: nothing approvable / arming beeps inside perform
         default: true

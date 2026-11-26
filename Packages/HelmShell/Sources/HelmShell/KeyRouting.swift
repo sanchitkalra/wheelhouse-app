@@ -73,29 +73,66 @@ public enum KeyBehaviour: Equatable, Sendable {
     case run
 }
 
+/// What the reader-only and full-mode rules need to know (ShellModel supplies it; the static table assumes nothing is available).
+public struct ReaderKeyState: Equatable, Sendable {
+    public var full = false, visible = false
+    public var tabCount = 0
+    public var markdownContent = false   // active tab is markdown in content mode: the outline exists
+    public var hasDiff = false           // active tab has changes against the base
+    public init(full: Bool = false, visible: Bool = false, tabCount: Int = 0, markdownContent: Bool = false, hasDiff: Bool = false) {
+        self.full = full; self.visible = visible; self.tabCount = tabCount; self.markdownContent = markdownContent; self.hasDiff = hasDiff
+    }
+    func allows(_ s: AppShortcut) -> Bool {
+        switch s {
+        case .readerOutline: visible && markdownContent
+        case .readerNextTab, .readerPreviousTab: visible && tabCount > 1
+        case .readerToggleDiff: visible && hasDiff
+        default: true
+        }
+    }
+}
+
 public enum KeyRouting {
     /// Sheet open: every app shortcut is ignored (sheets have their own keys). Command bar open: only ⌘K (toggle) and ⌘W (close bar) run;
-    /// ⌘\ (open in split) is handled by the bar itself, not the menu.
-    public static func behaviour(_ s: AppShortcut, in c: KeyContext) -> KeyBehaviour {
+    /// ⌘\ (open in split) is handled by the bar itself, not the menu. Terminal, dock and reader contexts run everything; with `reader`
+    /// state given (ShellModel always passes it) the reader-only keys (outline, reader tabs, diff) are disabled and swallowed unless
+    /// their precondition holds, and in full the sidebar (⌘B) and approve (⌥⌘↩) are covered, so ignored (R9, m6 7.5).
+    public static func behaviour(_ s: AppShortcut, in c: KeyContext, reader: ReaderKeyState? = nil) -> KeyBehaviour {
         switch c {
-        case .terminal, .dock, .reader: .run   // TODO(owner C): reader-only keys outside their context, ⌘B / ⌥⌘↩ in full (m6 7.5)
-        case .sheet: .ignored
-        case .commandBar: (s == .commandBar || s == .closeTab) ? .run : .ignored
+        case .sheet: return .ignored
+        case .commandBar: return (s == .commandBar || s == .closeTab) ? .run : .ignored
+        case .terminal, .dock, .reader:
+            guard let reader else { return .run }
+            if reader.full, s == .toggleSidebar || s == .approvePending { return .ignored }
+            return reader.allows(s) ? .run : .ignored
         }
+    }
+}
+
+extension AppShortcut {
+    /// Keys that only mean something to the reader: disabled (and swallowed) when there is nothing for them to act on.
+    public var isReaderOnly: Bool { self == .readerOutline || self == .readerNextTab || self == .readerPreviousTab || self == .readerToggleDiff }
+    /// Shortcuts that navigate the centre: each first ends full mode (m6 7.5).
+    var leavesFull: Bool {
+        switch self { case .toggleDock, .switchFocus, .splitPane, .nextNeedsYou, .selectTab: true; default: false }
     }
 }
 
 extension ShellModel {
     /// The ONLY entry point ShellCommands calls.
     public func perform(_ s: AppShortcut) {
-        guard KeyRouting.behaviour(s, in: keyContext) == .run else { return }
+        guard KeyRouting.behaviour(s, in: keyContext, reader: readerKeyState) == .run else { return }
+        if s.leavesFull { leaveFull() }
         switch s {
         case .commandBar: openCommandBar()
         case .toggleSidebar: toggleSidebar()
         case .toggleReader: toggleReader()
-        case .readerCycleSize: toggleReaderFocus()   // TODO(owner C): ReaderSizeState.cycle()
+        case .readerCycleSize: cycleReaderSize()
         case .toggleDock: toggleDock()
-        case .closeTab: if commandBarOpen { commandBarPresenter?.dismiss(restoreFocus: true) } else { closeCurrent() }
+        case .closeTab:
+            if commandBarOpen { commandBarPresenter?.dismiss(restoreFocus: true) }
+            else if keyContext == .reader { closeReaderTab() }   // the reader's own tab, never a session beneath it
+            else { closeCurrent() }
         case .reopenTab: reopenClosedSession()
         case .newProject: newProject()
         case .newSession: newSession()

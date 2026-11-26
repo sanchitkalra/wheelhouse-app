@@ -1,5 +1,6 @@
 import SwiftUI
 import HelmUI
+import HelmReader
 
 /// Static themed shell: title bar, sidebar/rail | center | reader, status bar.
 public struct RootShell: View {
@@ -20,29 +21,47 @@ public struct RootShell: View {
         Binding(get: { model.archiveConfirm != nil }, set: { if !$0 { model.archiveConfirm = nil } })
     }
 
+    /// Sidebar | centre | an empty slot the width of the reader (the reader itself is the overlay in `content`).
+    private func mainRow(reserved: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            if model.layout.sidebarCollapsed {
+                RailView(model: model).accessibilityIdentifier("rail")
+                Rectangle().fill(t.border.color).frame(width: Metrics.hairline)
+            } else {
+                SidebarView(model: model, scrolls: !fixtureContent).frame(width: model.layout.sidebarWidth).accessibilityIdentifier("sidebar")
+                PaneDivider(model: model, width: $model.layout.sidebarWidth, range: ShellLayout.sidebarRange, grows: 1, label: "Sidebar width")
+            }
+            CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActionsWithApprovals).frame(minWidth: 320, maxWidth: .infinity)
+                .overlay { if model.archiveViewOpen { ArchiveView(model: model).accessibilityAddTraits(.isModal) } }   // covers the tabs; CenterView (docks, terminals) stays alive underneath
+            Color.clear.frame(width: reserved)
+        }
+    }
+
     private var content: some View {
         VStack(spacing: 0) {
             TitleBarView(model: model)
             GeometryReader { geo in
-                HStack(spacing: 0) {
-                    if model.layout.sidebarCollapsed {
-                        RailView(model: model).accessibilityIdentifier("rail")
-                        Rectangle().fill(t.border.color).frame(width: Metrics.hairline)
-                    } else {
-                        SidebarView(model: model, scrolls: !fixtureContent).frame(width: model.layout.sidebarWidth).accessibilityIdentifier("sidebar")
-                        PaneDivider(model: model, width: $model.layout.sidebarWidth, range: ShellLayout.sidebarRange, grows: 1, label: "Sidebar width")
-                    }
-                    CenterView(model: model, fixtureContent: fixtureContent, sessions: fixtureContent ? nil : model.paneSessions, actions: model.centerActionsWithApprovals).frame(minWidth: 320, maxWidth: .infinity)
-                        .overlay { if model.archiveViewOpen { ArchiveView(model: model).accessibilityAddTraits(.isModal) } }   // covers the tabs; CenterView (docks, terminals) stays alive underneath
+                let sidebarW = model.layout.sidebarCollapsed ? Metrics.rail : model.layout.sidebarWidth
+                let frames = ReaderGeometry.frames(window: geo.size.width, sidebar: sidebarW, preferredSide: model.layout.readerWidth,
+                                                   size: model.readerSize, coveredFrom: model.readerCoveredFrom)
+                // The reader is an overlay pinned to the trailing edge: in full it covers everything while the row beneath keeps the frames
+                // of the previous non-full size (still mounted, so no terminal is resized or loses its PTY: R6).
+                let reserved = frames.readerCoversCenter ? ReaderGeometry.frames(window: geo.size.width, sidebar: sidebarW, preferredSide: model.layout.readerWidth,
+                                                                                 size: model.readerCoveredFrom, coveredFrom: .side).reader : frames.reader
+                ZStack(alignment: .trailing) {
+                    mainRow(reserved: reserved)
+                        .opacity(frames.readerCoversCenter ? 0 : 1).allowsHitTesting(!frames.readerCoversCenter).accessibilityHidden(frames.readerCoversCenter)
                     if model.readerVisible {
-                        if model.readerFocused { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
-                        else { PaneDivider(model: model, width: $model.layout.readerWidth, range: ShellLayout.readerRange, grows: -1, label: "Reader width") }
-                        ReaderView(model: model, fixtureContent: fixtureContent)
-                            .frame(width: model.readerFocused ? geo.size.width * 0.5 : model.layout.readerWidth)
+                        HStack(spacing: 0) {
+                            if model.readerSize == .side { PaneDivider(model: model, width: $model.layout.readerWidth, range: ShellLayout.readerRange, grows: -1, label: "Reader width") }
+                            else if model.readerSize == .focus { Rectangle().fill(t.border.color).frame(width: Metrics.hairline) }
+                            ReaderView(model: model, fixtureContent: fixtureContent)
+                        }
+                        .frame(width: frames.reader).frame(maxHeight: .infinity).accessibilityIdentifier("reader")
                     }
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: Metrics.motion),
-                           value: [model.layout.sidebarCollapsed, model.readerVisible, model.readerFocused, model.layout.dockOpen])
+                           value: [model.layout.sidebarCollapsed, model.readerSize != .hidden, model.readerSize == .focus, model.readerSize == .full, model.layout.dockOpen])
             }
             StatusBarView(model.statusInfo(fixture: fixtureContent))
         }

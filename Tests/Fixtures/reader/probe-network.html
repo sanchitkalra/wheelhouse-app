@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>probe</title>
+<meta http-equiv="refresh" content="0;url=http://127.0.0.1:__PORT__/meta-refresh">
+<link rel="stylesheet" href="http://127.0.0.1:__PORT__/link-css">
+<link rel="prefetch" href="http://127.0.0.1:__PORT__/prefetch">
+<link rel="preconnect" href="http://127.0.0.1:__PORT__">
+<style>@import url("http://127.0.0.1:__PORT__/import"); body{background:url(http://127.0.0.1:__PORT__/css-url)}</style>
+<script src="http://127.0.0.1:__PORT__/script-src"></script>
+<script>
+fetch("http://127.0.0.1:__PORT__/fetch").catch(function(){});
+var x=new XMLHttpRequest();x.open("GET","http://127.0.0.1:__PORT__/xhr");try{x.send()}catch(e){}
+try{new WebSocket("ws://127.0.0.1:__PORT__/ws")}catch(e){}
+try{navigator.sendBeacon("http://127.0.0.1:__PORT__/beacon","x")}catch(e){}
+try{window.open("http://127.0.0.1:__PORT__/window-open")}catch(e){}
+fetch("file:///etc/hosts").catch(function(){});
+</script></head>
+<body>
+<img src="http://127.0.0.1:__PORT__/img">
+<iframe src="http://127.0.0.1:__PORT__/iframe"></iframe>
+<form id="f" action="http://127.0.0.1:__PORT__/form" method="post"><input name="a" value="b"></form>
+<script>document.getElementById("f").submit();</script>
+</body></html>

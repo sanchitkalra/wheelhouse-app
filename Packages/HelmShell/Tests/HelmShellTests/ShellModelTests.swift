@@ -39,7 +39,7 @@ struct ShellModelTests {
         let m = model(suite())
         m.select(tab: .project)
         #expect(!m.readerVisible)
-        m.toggleReaderFocus()
+        m.cycleReaderSize()   // from hidden: opens at focus
         #expect(m.readerVisible && m.readerFocused)
         m.select(tab: .session("s2"))
         #expect(m.readerVisible)   // session tabs use the persisted flag
@@ -50,10 +50,10 @@ struct ShellModelTests {
     @Test func persistenceRoundTrip() {
         let d = suite()
         let a = model(d)
-        a.toggleSidebar(); a.toggleDock(); a.toggleReaderFocus(); a.layout.sidebarWidth = 300
+        a.toggleSidebar(); a.toggleDock(); a.cycleReaderSize(); a.layout.sidebarWidth = 300
         let b = model(d)
-        // readerFocus is transient: never persisted
-        #expect(b.layout.sidebarCollapsed && b.layout.dockOpen && !b.layout.readerFocus && b.layout.sidebarWidth == 300)
+        // focus / full are transient: only "not hidden" persists, and it relaunches as side
+        #expect(b.layout.sidebarCollapsed && b.layout.dockOpen && b.readerSize == .side && b.layout.sidebarWidth == 300)
     }
 
     @Test func layoutDecodeToleratesMissingAndUnknownFields() throws {

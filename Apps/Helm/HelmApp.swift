@@ -2,6 +2,7 @@ import SwiftUI
 import os
 import HelmCore
 import HelmIPC
+import HelmReader
 import HelmShell
 import HelmUI
 
@@ -20,6 +21,8 @@ struct HelmApp: App {
             unsetenv(k)   // user-set config like CLAUDE_CONFIG_DIR stays
         }
         let m = ShellModel()
+        m.readerServices = ReaderServices(grants: FileGrants(), probe: FileManagerProbe(), loader: ReaderFileLoader(), watcher: FSEventsWatcher(),
+                                          diffs: GitDiffProvider(), urls: WorkspaceURLOpener())   // real services; tests and snapshots keep the inert fakes
         let db = Self.dbPath(), socket = Self.socketPath()
         #if DEBUG
         if let seed = ProcessInfo.processInfo.environment["HELM_UITEST_SEED"], !seed.isEmpty, let store = try? HelmStore(path: db) { UITestSeed.apply(seed, to: store) }

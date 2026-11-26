@@ -162,8 +162,9 @@ import HelmCore
         m.perform(.toggleSidebar); #expect(m.layout.sidebarCollapsed)
         m.perform(.toggleReader); #expect(!m.layout.readerOpen)
         m.perform(.toggleReader); #expect(m.layout.readerOpen)
-        m.perform(.readerCycleSize); #expect(m.layout.readerFocus)
-        m.perform(.readerCycleSize); #expect(!m.layout.readerFocus)
+        m.perform(.readerCycleSize); #expect(m.readerSize == .focus)   // side -> focus
+        m.perform(.readerCycleSize); #expect(m.readerSize == .full)    // -> full
+        m.perform(.readerCycleSize); #expect(m.readerSize == .side)    // -> side
         let tick = m.dockFocusTick
         m.perform(.toggleDock); #expect(m.layout.dockOpen && m.dockFocusTick == tick + 1, "⌘J opens the dock and moves focus into it")
         m.layout.dockOpen = false

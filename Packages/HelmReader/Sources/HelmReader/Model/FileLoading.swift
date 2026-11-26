@@ -11,10 +11,27 @@ public protocol FileLoading: Sendable {
     func load(canonicalPath: String, kind: ContentKind) async throws -> FileText
 }
 
-/// Real loader. TODO(owner C): the stub is unreadable.
+/// Real loader: size gate, NUL / UTF-8 checks, reads off the main actor. Text is never logged.
 public struct ReaderFileLoader: FileLoading {
     public init() {}
-    public func load(canonicalPath: String, kind: ContentKind) async throws -> FileText { throw FileLoadError.unreadable }
+    public func load(canonicalPath: String, kind: ContentKind) async throws -> FileText {
+        switch kind {
+        case .tooLarge: throw FileLoadError.tooLarge
+        case .binary: throw FileLoadError.binary
+        default: break
+        }
+        return try await Task.detached(priority: .userInitiated) { try Self.read(canonicalPath) }.value
+    }
+    static func read(_ path: String) throws -> FileText {
+        guard let h = FileHandle(forReadingAtPath: path) else { throw FileLoadError.unreadable }
+        defer { try? h.close() }
+        let data: Data
+        do { data = try h.read(upToCount: ContentKind.maxTextBytes + 1) ?? Data() } catch { throw FileLoadError.unreadable }
+        if data.count > ContentKind.maxTextBytes { throw FileLoadError.tooLarge }
+        if data.prefix(ContentKind.sniffBytes).contains(0) { throw FileLoadError.binary }
+        guard let text = String(data: data, encoding: .utf8) else { throw FileLoadError.notUTF8 }
+        return FileText(text: text, bytes: data.count)
+    }
 }
 
 public enum FileLoadError: Error, Equatable, Sendable { case unreadable, notUTF8, tooLarge, binary }

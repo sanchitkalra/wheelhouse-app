@@ -8,5 +8,6 @@ let package = Package(
     targets: [
         .target(name: "HelmReader", dependencies: ["HelmCore", "HelmUI"], resources: [.copy("Resources/web")]),
         .testTarget(name: "HelmReaderTests", dependencies: ["HelmReader"]),
+        .testTarget(name: "HelmReaderWebTests", dependencies: ["HelmReader", "HelmCore", "HelmUI"]),
     ]
 )

@@ -1,0 +1,16 @@
+{"print":"LINKS /Users/x/proj/src/Foo.swift"}
+{"print":"LINKS src/Foo.swift"}
+{"print":"LINKS ./src/Foo.swift"}
+{"print":"LINKS ../docs/PLAN.md"}
+{"print":"LINKS ~/work/notes.md"}
+{"print":"LINKS src/Foo.swift:42 and src/Foo.swift:42:7"}
+{"print":"LINKS (src/Foo.swift) `src/Foo.swift` \"src/Foo.swift\" [t](src/Foo.swift)"}
+{"print":"LINKS src/Foo.swift. src/Foo.swift, src/Foo.swift:"}
+{"print":"LINKS │ src/Foo.swift │"}
+{"print":"LINKS a/src/Foo.swift  +++ b/src/Foo.swift"}
+{"print":"LINKS path with spaces: src/My File.swift (expected missed)"}
+{"print":"LINKS https://example.com/a?b=c"}
+{"print":"LINKS PLAN.md"}
+{"print":"LINKS hard-wrapped: /Users/x/proj/src/very/long/dire\nctory/Foo.swift"}
+{"print":"LINKS soft-wrap-at-column: /Users/x/proj/src/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/very/Foo.swift"}
+{"hold":true}

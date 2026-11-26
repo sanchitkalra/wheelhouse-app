@@ -129,7 +129,11 @@ extension ShellModel {
         do { try store?.renameProject(id: id, name: name); refresh() } catch { log.error("rename failed: \(String(describing: error), privacy: .public)") }
     }
 
-    public func openDoc(_ d: DocLink) { readerDocPath = d.path; setReader(open: true) }
+    /// Header doc links: only an existing regular file opens (R4), as a reader-link origin.
+    public func openDoc(_ d: DocLink) {
+        guard let real = readerServices.probe.realpath(d.path), readerServices.probe.kind(atPath: real) == .regular else { return }
+        openInReader(.file(path: real, line: nil, column: nil), origin: .readerLink)
+    }
 
     static func message(_ e: Error) -> String {
         switch e {

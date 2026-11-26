@@ -66,6 +66,8 @@ final class GhosttyRuntime {
                     let t = String(cString: action.action.set_title.title)
                     DispatchQueue.main.async { v.onTitle?(t) }
                     return true
+                case GHOSTTY_ACTION_OPEN_URL: return v.receiveOpenURL(action.action.open_url)
+                case GHOSTTY_ACTION_MOUSE_OVER_LINK: v.receiveHover(action.action.mouse_over_link); return true
                 default: return false
                 }
             },
@@ -102,8 +104,10 @@ public final class TerminalSurfaceView: NSView {
     /// Fires once. ponytail: ghostty may skip the action for clean fast exits, then code is nil.
     public var onChildExit: ((Int32?) -> Void)?
     public var onTitle: ((String) -> Void)?
-    /// M6: cmd-click link activation / hover (nil = pointer left the link). TODO(owner A): fed from action_cb.
+    /// M6: cmd-click link activation / hover (nil = pointer left the link). Fed from action_cb (TerminalLink.swift), delivered on main.
     public var onOpenLink: ((TerminalLink) -> Void)?
+    /// Host-set liveness check for the handler behind `onOpenLink`; nil = assume live. False makes receiveOpenURL decline (Ghostty default).
+    public var linkHandlerIsLive: (() -> Bool)?
     public var onHoverLink: ((String?) -> Void)?
     private var exitReported = false
     func reportChildExit(_ code: Int32?) {

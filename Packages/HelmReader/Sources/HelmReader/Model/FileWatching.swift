@@ -26,12 +26,3 @@ public final class FakeFileWatcher: FileWatching, @unchecked Sendable {
     public func send(_ c: FileChange) { continuation.yield(c) }
     deinit { continuation.finish() }
 }
-
-/// Real watcher (contract 5.1). TODO(owner C): FSEventStream over the unique parent directories; the stub never emits.
-public final class FSEventsWatcher: FileWatching, @unchecked Sendable {
-    public let changes: AsyncStream<FileChange>
-    private let continuation: AsyncStream<FileChange>.Continuation
-    public init() { (changes, continuation) = AsyncStream.makeStream(of: FileChange.self) }
-    public func watch(_ canonicalPaths: Set<String>) {}
-    deinit { continuation.finish() }
-}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Banner clock (synthetic fixture)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; --page: #f6f4ef; --ink: #1d1b16; --card: #ffffff; --rule: #d9d4c7; --hot: #b3361b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #14130f; --ink: #ece8dc; --card: #1f1d17; --rule: #3a372d; --hot: #ff7a59; }
+  }
+  html, body { margin: 0; padding: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  body { padding: 32px 24px; }
+  main { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .lede { color: var(--ink); opacity: .7; margin: 0 0 28px; }
+  .banner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .tile { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; text-align: center; }
+  .tile b { display: block; font-size: 48px; font-variant-numeric: tabular-nums; color: var(--hot); }
+  .tile span { text-transform: uppercase; font-size: 12px; letter-spacing: .12em; opacity: .7; }
+  table { width: 100%; border-collapse: collapse; margin-top: 28px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+  #marker { display: block; width: 10px; height: 10px; background: rgb(0, 128, 0); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Launch countdown</h1>
+  <p class="lede">A self-contained page: inline style only, no scripts, no external files.</p>
+  <section class="banner">
+    <div class="tile"><b>12</b><span>days</span></div>
+    <div class="tile"><b>04</b><span>hours</span></div>
+    <div class="tile"><b>37</b><span>minutes</span></div>
+    <div class="tile"><b>09</b><span>seconds</span></div>
+  </section>
+  <table>
+    <thead><tr><th>Slot</th><th>Copy</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>Hero</td><td>Say it in ten words.</td><td>Brand</td></tr>
+      <tr><td>Footer</td><td>The small print, short.</td><td>Legal</td></tr>
+    </tbody>
+  </table>
+  <i id="marker"></i>
+  <p>Write a script for the launch call: the word script here is plain text.</p>
+</main>
+</body>
+</html>

@@ -15,7 +15,7 @@ extension ShellModel {
     /// Any presented sheet/alert: app shortcuts are ignored while one is up.
     public var modalOpen: Bool { hooksSheetOpen || agentPickerOpen || newProjectSheet != nil || archiveConfirm != nil || rulesSheetOpen || alwaysAllow != nil }
     // ponytail: the Archive overlay is NOT a key context (⌘W closes it, ⌘K opens the bar over it); only the approve key treats it as covering (selectedPaneApproval).
-    public var keyContext: KeyContext { commandBarOpen ? .commandBar : (modalOpen ? .sheet : (dockHasFocus ? .dock : .terminal)) }
+    public var keyContext: KeyContext { commandBarOpen ? .commandBar : (modalOpen ? .sheet : ((readerHasFocus || readerIsFull) ? .reader : (dockHasFocus ? .dock : .terminal))) }
 
     var selectedPaneSessionID: String? { if case .session(let id) = center.selected { id } else { nil } }
     /// The focused pane's OWN pending approval; never another session's, never "the next one". nil unless its bar is actually on screen:

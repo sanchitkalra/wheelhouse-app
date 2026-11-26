@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import HelmCore
+import HelmReader
 @testable import HelmShell
 
 /// docs/contracts/m4.md sections 4, 5 and 7: selection, archive, resume, health banners, ⌘N, per-project dock.
@@ -351,9 +352,10 @@ struct ProjectModelContractTests {
     @Test func openDocRecordsReaderPathAndOpensReader() throws {
         let e = try ShellEnv()
         e.model.select(tab: .project)
-        #expect(!e.model.readerVisible && e.model.readerDocPath == nil)
+        #expect(!e.model.readerVisible && e.model.activeReaderModel?.tabs.isEmpty != false)
+        e.model.readerServices.probe = FakeFileProbe(files: ["/code/pay-b1/PLAN.md": .regular])   // M6: a doc link opens a reader tab (existing regular files only)
         e.model.openDoc(DocLink(kind: .plan, label: "PLAN.md", path: "/code/pay-b1/PLAN.md"))
-        #expect(e.model.readerDocPath == "/code/pay-b1/PLAN.md" && e.model.readerVisible)
+        #expect(e.model.activeReaderModel?.activeTab?.path == "/code/pay-b1/PLAN.md" && e.model.readerVisible)
     }
 
     @Test func projectTabReaderStillCollapsedByDefault() throws {

@@ -27,8 +27,14 @@ public struct ReaderTab: Identifiable, Equatable, Sendable {
     }
     public var path: String { switch source { case .file(let p): p } }
 
-    /// markdown/html: [content, source, diff?]  code: [content, diff?]  others: [content]. TODO(owner C): the stub is [content].
-    public static func availableModes(kind: ContentKind, hasDiff: Bool) -> [ReaderViewMode] { [.content] }
+    /// markdown/html: [content, source, diff?]  code: [content, diff?]  others: [content].
+    public static func availableModes(kind: ContentKind, hasDiff: Bool) -> [ReaderViewMode] {
+        switch kind {
+        case .markdown, .html: [.content, .source] + (hasDiff ? [.diff] : [])
+        case .code: [.content] + (hasDiff ? [.diff] : [])
+        case .image, .binary, .tooLarge: [.content]
+        }
+    }
 }
 
 public struct OutlineItem: Codable, Equatable, Sendable, Identifiable {

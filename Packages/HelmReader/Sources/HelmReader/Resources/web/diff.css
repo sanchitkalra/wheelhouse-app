@@ -1,1 +1,17 @@
-/* TODO(owner B): diff styling via --diff-* vars. */
+.diff { font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
+.diff-head { display: flex; gap: 12px; justify-content: space-between; padding: 8px 16px; font-family: var(--font-ui); color: var(--secondary); border-bottom: 1px solid var(--border); }
+.diff-base { color: var(--muted); }
+.diff .hunk { padding: 2px 16px; color: var(--muted); background: var(--code-bg); border-bottom: 1px solid var(--border); white-space: pre; }
+.diff .d { display: flex; min-height: 1.5em; }
+.diff .on, .diff .nn { flex: none; width: 4.5ch; padding-right: 1ch; text-align: right; color: var(--muted); user-select: none; -webkit-user-select: none; }
+.diff .on:first-child { margin-left: 8px; }
+.diff .on::before, .diff .nn::before { content: attr(data-n); }
+.diff .mk { flex: none; width: 2ch; text-align: center; user-select: none; -webkit-user-select: none; }
+.diff .mk::before { content: attr(data-m); }       /* + / - always drawn: never colour alone */
+.diff .tx { flex: 1; white-space: pre-wrap; word-break: break-all; padding-right: 16px; }
+.diff .add { background: var(--diff-add-bg); }
+.diff .add .mk { color: var(--diff-add-fg); }
+.diff .del { background: var(--diff-del-bg); }
+.diff .del .mk { color: var(--diff-del-fg); }
+.diff .meta .tx { color: var(--muted); font-style: italic; }
+.diff .notice { padding: 12px 16px; font-family: var(--font-ui); color: var(--muted); }

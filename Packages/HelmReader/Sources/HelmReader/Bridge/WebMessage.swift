@@ -54,7 +54,17 @@ public enum BridgeCodec {
     /// JS -> Swift frame. Unknown `ch`/`type`, newer `v`, malformed or > 64 KiB frames return nil (ignored); extra fields are ignored.
     public static func decodeWeb(_ json: String) -> WebMessage? {
         guard json.utf8.count <= BridgeEnvelope.maxPayloadBytes else { return nil }
-        return try? JSONDecoder().decode(WebMessage.self, from: Data(json.utf8))
+        guard let m = try? JSONDecoder().decode(WebMessage.self, from: Data(json.utf8)) else { return nil }
+        if case .openLink(_, let h) = m, h.utf8.count > BridgeEnvelope.maxHrefBytes { return nil }
+        return m
+    }
+    /// Untrusted-message rules (contract 6.1): `tabId` must be the tab last shown (`ready` is exempt), `href` <= 4096 bytes.
+    public static func accept(_ m: WebMessage, activeTab: String?) -> Bool {
+        switch m {
+        case .ready: return true
+        case .rendered(let t, _, _), .outline(let t, _), .scroll(let t, _, _), .imageFailed(let t), .error(let t, _): return t == activeTab
+        case .openLink(let t, let h): return t == activeTab && h.utf8.count <= BridgeEnvelope.maxHrefBytes
+        }
     }
     /// Swift -> JS frame.
     public static func encode(_ m: HostMessage) -> Data? { try? JSONEncoder().encode(m) }

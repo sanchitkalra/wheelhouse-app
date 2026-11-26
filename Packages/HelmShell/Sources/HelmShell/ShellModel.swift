@@ -22,16 +22,15 @@ public struct StaticSession: Identifiable, Equatable, Sendable {
 public struct ShellLayout: Equatable, Sendable {
     public var sidebarCollapsed = false
     public var sidebarWidth: CGFloat = Metrics.sidebar
-    public var readerOpen = true
-    public var readerFocus = false
+    public var readerOpen = true   // the session slot is not hidden; focus / full are transient and relaunch as side (m6 4.6)
     public var readerWidth: CGFloat = Metrics.reader
     public var dockOpen = false
     public static let sidebarRange: ClosedRange<CGFloat> = 200...420
     public static let readerRange: ClosedRange<CGFloat> = 320...720
     public init(sidebarCollapsed: Bool = false, sidebarWidth: CGFloat = Metrics.sidebar, readerOpen: Bool = true,
-                readerFocus: Bool = false, readerWidth: CGFloat = Metrics.reader, dockOpen: Bool = false) {
+                readerWidth: CGFloat = Metrics.reader, dockOpen: Bool = false) {
         self.sidebarCollapsed = sidebarCollapsed; self.sidebarWidth = sidebarWidth; self.readerOpen = readerOpen
-        self.readerFocus = readerFocus; self.readerWidth = readerWidth; self.dockOpen = dockOpen
+        self.readerWidth = readerWidth; self.dockOpen = dockOpen
     }
     func clamped() -> ShellLayout {
         var l = self
@@ -41,7 +40,7 @@ public struct ShellLayout: Equatable, Sendable {
     }
 }
 
-/// Tolerant decode (missing/new fields); `readerFocus` is transient and never persisted.
+/// Tolerant decode (missing/new fields).
 extension ShellLayout: Codable {
     enum CodingKeys: String, CodingKey { case sidebarCollapsed, sidebarWidth, readerOpen, readerWidth, dockOpen }
     public init(from decoder: Decoder) throws {
@@ -64,7 +63,7 @@ private let log = Logger(subsystem: "app.helm", category: "shell")
 @MainActor @Observable
 public final class ShellModel {
     public static let layoutKey = "helm.shell.layout.v1"
-    public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() } } }
+    public var layout: ShellLayout { didSet { if layout != oldValue && !resizing { persist() }; if layout.readerOpen != oldValue.readerOpen { syncSessionSlotFromLayout() } } }
     public var snapshot: SidebarSnapshot
     public var now: Int
     public var selectedProjectID: String? { didSet { if oldValue != selectedProjectID { swapDockState(from: oldValue); syncTabs(selectFirst: true); reloadProjectData() } } }
@@ -78,7 +77,6 @@ public final class ShellModel {
     public var selectedTab: CenterTab
     public var section = "projects"
     public var collapsedRepos: Set<String> = []
-    public private(set) var projectReaderOpen = false   // Project tab: reader collapsed by default, opt-in, not persisted
     public var isFullScreen = false                     // traffic lights are hidden in full screen; not persisted
     public internal(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
@@ -112,11 +110,16 @@ public final class ShellModel {
     public var archiveScopeRepoID: String?              // repo whose group the Archive view highlights first
     public var projectError: String?                    // typed failure shown inside the health banner
     public var defaultBranchName: String?               // for "Recreate from <default>"
-    public var readerDocPath: String?
     // MARK: M6 reader (ShellModel+Reader.swift). The old readerOpen/readerFocus/projectReaderOpen/readerDocPath are replaced by these in M6 phase 3.
-    public var readerModels: [String: ReaderModel] = [:]    // by project id, lazily created
-    public var readerSessionSlot = ReaderSizeState(size: .side)   // persisted as ShellLayout.readerOpen (size != hidden)
-    public var readerProjectSlot = ReaderSizeState()              // default hidden, never persisted
+    @ObservationIgnored public var readerModels: [String: ReaderModel] = [:]    // by project id (lazily created, possibly while a view updates: not observed), lazily created
+    public var readerSessionSlot = ReaderSizeState(size: .side) { didSet { readerSlotChanged(from: oldValue, session: true) } }   // persisted as ShellLayout.readerOpen (size != hidden)
+    public var readerProjectSlot = ReaderSizeState() { didSet { readerSlotChanged(from: oldValue, session: false) } }              // default hidden, never persisted
+    public internal(set) var readerCoveredFrom: ReaderSize = .side   // last non-full size: the geometry full mode keeps under the overlay (R6)
+    public internal(set) var readerHasFocus = false                  // first responder is the reader web view (KeyContext.reader)
+    @ObservationIgnored var readerReturnFocus: String?               // terminal that had focus when full began (R7)
+    @ObservationIgnored var readerBound: String?                     // project whose ReaderModel the web view currently shows
+    @ObservationIgnored var needsYouAnnounced = 0
+    public var readerOutlineOpen = false                             // ⌘⇧O popover
     public var readerWebHost: WebReaderHost?                      // single reader WKWebView, retained here (R6)
     @ObservationIgnored public var readerServices = ReaderServices.inert()   // the app wires the real ones
     @ObservationIgnored var git: (any GitWorktree)?
@@ -144,6 +147,7 @@ public final class ShellModel {
         self.snapshot = snapshot
         self.now = now
         if let d = defaults.data(forKey: Self.layoutKey), let l = try? JSONDecoder().decode(ShellLayout.self, from: d) { layout = l.clamped() } else { layout = ShellLayout() }
+        readerSessionSlot = ReaderSizeState(size: layout.readerOpen ? .side : .hidden)
         selectedProjectID = snapshot.groups.first?.live.first?.id
         startCommandBarTracking()
         trackApprovalVisibility()
@@ -153,23 +157,14 @@ public final class ShellModel {
     private func persist() { if let d = try? JSONEncoder().encode(layout) { defaults.set(d, forKey: Self.layoutKey) } }
 
     // MARK: layout
-    public var readerVisible: Bool { selectedTab == .project ? projectReaderOpen : layout.readerOpen }
-    public var readerFocused: Bool { readerVisible && layout.readerFocus }
     public func toggleSidebar() { layout.sidebarCollapsed.toggle() }
     /// ⌘J: opening moves focus into the dock, closing hands it back to the agent.
-    public func toggleDock() { layout.dockOpen.toggle(); if layout.dockOpen { dockFocusTick += 1 } else { focusSelectedTerminal() } }
-    public func toggleReader() {
-        if selectedTab == .project { projectReaderOpen.toggle() } else { layout.readerOpen.toggle() }
-        if !readerVisible { layout.readerFocus = false }
-    }
-    public func toggleReaderFocus() {
-        if !readerVisible { setReader(open: true); layout.readerFocus = true } else { layout.readerFocus.toggle() }
-    }
-    func setReader(open: Bool) { if selectedTab == .project { projectReaderOpen = open } else { layout.readerOpen = open } }
-    public func select(tab: CenterTab) { closeArchiveView(); center.select(tab); selectedTab = tab; if tab == .project { projectReaderOpen = false }; focusSelectedTerminal() }
+    public func toggleDock() { leaveFull(); layout.dockOpen.toggle(); if layout.dockOpen { dockFocusTick += 1 } else { focusSelectedTerminal() } }
+    public func select(tab: CenterTab) { leaveFull(); closeArchiveView(); center.select(tab); selectedTab = tab; if tab == .project { readerProjectSlot = ReaderSizeState() }; focusSelectedTerminal() }   // Project tab: reader collapsed, opt-in
 
     // MARK: selection / data
     public func select(projectID: String) {
+        leaveFull()
         closeArchiveView()
         viewedArchivedID = nil
         selectedProjectID = projectID

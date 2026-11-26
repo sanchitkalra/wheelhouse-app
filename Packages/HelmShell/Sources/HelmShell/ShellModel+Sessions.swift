@@ -10,6 +10,7 @@ extension ShellModel {
         guard let store else { return }
         let m = SessionManager(store: store, backend: backend ?? HostBackend(), socketPath: socketPath)
         attach(manager: m)
+        (m.backend as? HostBackend)?.host.linkHandler = self   // cmd-click on a terminal path/URL opens the reader
         Task { installedAgents = await AgentInstalls.detect() }
     }
     func attach(manager m: SessionManager) {
@@ -28,7 +29,7 @@ extension ShellModel {
         center.reconcile(sessionIDs: ids)
         if selectFirst, center.selected == .project, let first = ids.first { center.select(.session(first)) }
         selectedTab = center.selected
-        focusSelectedTerminal()
+        focusTerminalUnlessFull()   // a store refresh must not end full mode (the needs-you badge relies on that)
     }
 
     /// ⌘T / `+` menu: new session in the selected project, tab selected and terminal focused.
@@ -77,11 +78,12 @@ extension ShellModel {
     }
 
     /// Terminal takes keyboard focus after tab/pane changes (a beat later: the view may not be in a window yet).
-    func focusSelectedTerminal() {
-        guard let m = manager, case .session(let id) = center.selected else { return }
+    func focusSelectedTerminal() { leaveFull(); focusTerminalUnlessFull() }
+    func focusTerminalUnlessFull() {
+        guard !readerIsFull, let m = manager, case .session(let id) = center.selected else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))
-            if case .session(id) = self.center.selected { m.focus(sessionId: id) }
+            if case .session(id) = self.center.selected, !self.readerIsFull { m.focus(sessionId: id) }
         }
     }
 

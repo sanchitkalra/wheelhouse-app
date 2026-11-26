@@ -1,40 +1,67 @@
 import SwiftUI
 import HelmUI
+import HelmReader
 
+/// The reader pane: header, path row, then the single web view (always mounted, R6) with notices / the HTML preview laid over it.
 struct ReaderView: View {
     @Environment(\.helmTheme) private var t
     let model: ShellModel
     let fixtureContent: Bool
+
     var body: some View {
+        let reader = fixtureContent ? nil : model.activeReaderModel
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                if fixtureContent {
-                    fileTab("PLAN.md", on: true, trailing: "xmark")
-                    fileTab("BioKycCallbackHandler.java", on: false, badge: "editing")
-                }
-                Spacer(minLength: 0)
-                ShellIconButton("arrow.up.left.and.arrow.down.right", label: "Reader focus mode", help: "Reader focus mode  ⇧⌘↩", active: model.readerFocused) { model.toggleReaderFocus() }
-                    .padding(.trailing, 8)
-            }
-            .frame(height: Metrics.tabs)
-            .overlay(alignment: .bottom) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
+            ReaderHeaderView(model: model, reader: reader, fixture: fixtureContent)
+            if let reader, let tab = reader.activeTab { ReaderPathRow(model: model, reader: reader, tab: tab) }
             if fixtureContent { PlanFixture() }
-            else if let path = model.readerDocPath {   // M6 renders it; M4 only records the path
-                Text(path).font(Fonts.mono(11)).foregroundStyle(t.secondary.color).textSelection(.enabled).padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).accessibilityLabel("Document \(path)")
-            }
-            else { EmptyState(title: "No file open", message: "Files the agent edits or references open here.", systemImage: "doc.text").frame(maxHeight: .infinity) }
+            else if let reader { ReaderContent(model: model, reader: reader) }
         }
         .background(t.reader.color)
+        .background(ReaderFocusProbe(webView: model.readerWebHost?.webView) { model.readerFocusChanged($0) })
+        .onAppear { if !fixtureContent { _ = model.ensureReaderHost(); model.bindReader(); sendTheme() } }
+        .onChange(of: model.selectedProjectID) { _, _ in if !fixtureContent { model.bindReader() } }
+        .onChange(of: t) { _, _ in sendTheme() }
+        .onChange(of: model.readerSize) { _, _ in sendTheme() }   // the 600 px measure follows the size; `show` is never re-sent
     }
-    private func fileTab(_ title: String, on: Bool, trailing: String? = nil, badge: String? = nil) -> some View {
-        HStack(spacing: 7) {
-            if on { Image(systemName: "doc").font(Fonts.icon(11)) }
-            Text(title).lineLimit(1)
-            if let badge { Text("● \(badge)").font(Fonts.uiSmall).foregroundStyle(t.working.color) }
-            if let trailing { Image(systemName: trailing).font(Fonts.icon(8)).foregroundStyle(t.muted.color) }
+
+    /// Theme and measure travel as CSS variables on the `theme` message (markdown measure: 600 px in focus and full, free in side).
+    private func sendTheme() {
+        guard !fixtureContent, let host = model.readerWebHost else { return }
+        var p = ReaderTheme.make(t)
+        p.vars["--measure"] = model.readerSize == .focus || model.readerSize == .full ? "600px" : "none"
+        host.send(.theme(p))
+    }
+}
+
+private struct ReaderContent: View {
+    @Environment(\.helmTheme) private var t
+    let model: ShellModel
+    let reader: ReaderModel
+
+    var body: some View {
+        ZStack {
+            if let host = model.readerWebHost { ReaderWebContainer(host: host) }
+            if reader.tabs.isEmpty {
+                EmptyState(title: "No file open", message: "Cmd-click a path or link in the terminal to read it here.", systemImage: "doc.text")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(t.reader.color)
+            } else if let tab = reader.activeTab {
+                if let notice = ReaderNotice.make(tab) {
+                    ReaderNoticeView(notice: notice, path: tab.path, onOpen: { model.readerServices.urls.openInDefaultApp($0) },
+                                     onReveal: { model.readerServices.urls.reveal($0) })
+                } else if tab.kind == .html, tab.mode == .content, tab.load == .ready { htmlPreview(tab) }
+            }
         }
-        .font(Fonts.ui).foregroundStyle((on ? t.text : t.secondary).color).padding(.horizontal, 12).frame(height: Metrics.tabs)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func htmlPreview(_ tab: ReaderTab) -> some View {
+        VStack(spacing: 0) {
+            if let r = reader.htmlReport, !r.isClean {
+                HTMLNoticeBar(onViewSource: { reader.setMode(.source, for: tab.id) },
+                              onOpenInBrowser: { model.readerServices.urls.openInBrowser(URL(fileURLWithPath: tab.path)) })
+            }
+            HTMLPreviewView(token: reader.token(for: tab.id), theme: ReaderTheme.make(t), grants: model.readerServices.grants, generation: reader.revision,
+                            onOpenLink: { reader.openLink($0, inTab: tab.id) })
+        }
+        .background(t.reader.color)
     }
 }

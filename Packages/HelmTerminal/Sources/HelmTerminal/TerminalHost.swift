@@ -4,7 +4,7 @@ import AppKit
 @MainActor
 public final class TerminalHost {
     private var views: [String: TerminalSurfaceView] = [:]
-    /// M6: set once by the app; the host forwards per-surface link events to it (TODO(owner A): wiring).
+    /// M6: set once by the app; the host forwards per-surface link events to it.
     public weak var linkHandler: (any TerminalLinkHandling)?
     public init() {}
 
@@ -12,6 +12,9 @@ public final class TerminalHost {
     public func surface(for id: String, launch: () -> TerminalLaunch) -> TerminalSurfaceView {
         if let v = views[id] { return v }
         let v = TerminalSurfaceView(launch())
+        v.onOpenLink = { [weak self] link in self?.linkHandler?.terminalDidActivateLink(link, in: id) }
+        v.linkHandlerIsLive = { [weak self] in self?.linkHandler != nil }
+        v.onHoverLink = { [weak self] raw in self?.linkHandler?.terminalHoverLinkChanged(raw, in: id) }
         views[id] = v
         return v
     }
