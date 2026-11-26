@@ -3,6 +3,7 @@ import Observation
 import os
 import HelmCore
 import HelmUI
+import HelmReader
 
 public enum CenterTab: Hashable, Sendable { case project, session(String) }
 
@@ -112,6 +113,12 @@ public final class ShellModel {
     public var projectError: String?                    // typed failure shown inside the health banner
     public var defaultBranchName: String?               // for "Recreate from <default>"
     public var readerDocPath: String?
+    // MARK: M6 reader (ShellModel+Reader.swift). The old readerOpen/readerFocus/projectReaderOpen/readerDocPath are replaced by these in M6 phase 3.
+    public var readerModels: [String: ReaderModel] = [:]    // by project id, lazily created
+    public var readerSessionSlot = ReaderSizeState(size: .side)   // persisted as ShellLayout.readerOpen (size != hidden)
+    public var readerProjectSlot = ReaderSizeState()              // default hidden, never persisted
+    public var readerWebHost: WebReaderHost?                      // single reader WKWebView, retained here (R6)
+    @ObservationIgnored public var readerServices = ReaderServices.inert()   // the app wires the real ones
     @ObservationIgnored var git: (any GitWorktree)?
     @ObservationIgnored var pullRequestSource: (any PullRequestSource)?
     @ObservationIgnored var inspectionTask: Task<Void, Never>?

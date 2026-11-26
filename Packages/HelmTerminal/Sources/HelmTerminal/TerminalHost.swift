@@ -4,6 +4,8 @@ import AppKit
 @MainActor
 public final class TerminalHost {
     private var views: [String: TerminalSurfaceView] = [:]
+    /// M6: set once by the app; the host forwards per-surface link events to it (TODO(owner A): wiring).
+    public weak var linkHandler: (any TerminalLinkHandling)?
     public init() {}
 
     /// Existing view for `id`, else a new one built from `launch()`.

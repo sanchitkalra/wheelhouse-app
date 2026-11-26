@@ -102,6 +102,9 @@ public final class TerminalSurfaceView: NSView {
     /// Fires once. ponytail: ghostty may skip the action for clean fast exits, then code is nil.
     public var onChildExit: ((Int32?) -> Void)?
     public var onTitle: ((String) -> Void)?
+    /// M6: cmd-click link activation / hover (nil = pointer left the link). TODO(owner A): fed from action_cb.
+    public var onOpenLink: ((TerminalLink) -> Void)?
+    public var onHoverLink: ((String?) -> Void)?
     private var exitReported = false
     func reportChildExit(_ code: Int32?) {
         guard !exitReported else { return }

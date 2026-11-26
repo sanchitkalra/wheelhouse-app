@@ -24,20 +24,27 @@ public struct Theme: Sendable, Equatable {
     public var chrome, bg, terminal, reader, panel, hover, selected, border, borderStrong: Tok
     public var text, secondary, muted, muted2: Tok
     public var accent, accentFg, accentBg, accentLine, working, error: Tok
+    /// M6 reader syntax + diff tokens (accent is reserved for needs-you, so none of these use it). Default palette, contract 11.7.
+    public var synKeyword, synString, synNumber, synComment, synType: Tok
+    public var diffAddBg, diffDelBg, diffAddFg, diffDelFg: Tok
 
     public static let dark = Theme(
         chrome: Tok(0x1b1c1f), bg: Tok(0x1b1c1f), terminal: Tok(0x141517), reader: Tok(0x17181a), panel: Tok(0x202124),
         hover: Tok(0x27282c), selected: Tok(0x2c2d32), border: Tok(0x2a2b2f), borderStrong: Tok(0x37383d),
         text: Tok(0xe8e8ea), secondary: Tok(0xb6b8be), muted: Tok(0x969aa1), muted2: Tok(0x5f6269),
         accent: Tok(0xa593ff), accentFg: Tok(0xc6bbff), accentBg: Tok(0xa593ff, 0.11), accentLine: Tok(0xa593ff, 0.34),
-        working: Tok(0x5cc4a6), error: Tok(0xf2777a))
+        working: Tok(0x5cc4a6), error: Tok(0xf2777a),
+        synKeyword: Tok(0xe8e8ea), synString: Tok(0x5cc4a6), synNumber: Tok(0xb6b8be), synComment: Tok(0x969aa1), synType: Tok(0xb6b8be),
+        diffAddBg: Tok(0x5cc4a6, 0.14), diffDelBg: Tok(0xf2777a, 0.14), diffAddFg: Tok(0x5cc4a6), diffDelFg: Tok(0xf2777a))
     // ponytail: muted nudged from canvas (dark #8f9299 -> #969aa1, light #686b72 -> #62656c): canvas values are <4.5:1 on `selected`.
     public static let light = Theme(
         chrome: Tok(0xf3f3f4), bg: Tok(0xf6f6f7), terminal: Tok(0xffffff), reader: Tok(0xfcfcfc), panel: Tok(0xffffff),
         hover: Tok(0xe9e9eb), selected: Tok(0xe3e3e7), border: Tok(0xe2e2e5), borderStrong: Tok(0xd2d2d7),
         text: Tok(0x1c1d20), secondary: Tok(0x44464c), muted: Tok(0x62656c), muted2: Tok(0xa3a6ac),
         accent: Tok(0x6b55e6), accentFg: Tok(0x5640d2), accentBg: Tok(0x6b55e6, 0.08), accentLine: Tok(0x6b55e6, 0.34),
-        working: Tok(0x0f7f5f), error: Tok(0xd23b3b))
+        working: Tok(0x0f7f5f), error: Tok(0xd23b3b),
+        synKeyword: Tok(0x1c1d20), synString: Tok(0x0f7f5f), synNumber: Tok(0x44464c), synComment: Tok(0x62656c), synType: Tok(0x44464c),
+        diffAddBg: Tok(0x0f7f5f, 0.12), diffDelBg: Tok(0xd23b3b, 0.12), diffAddFg: Tok(0x0f7f5f), diffDelFg: Tok(0xd23b3b))
 
     public static func of(_ scheme: ColorScheme) -> Theme { scheme == .dark ? .dark : .light }
 
@@ -46,7 +53,9 @@ public struct Theme: Sendable, Equatable {
         ("chrome", chrome), ("bg", bg), ("terminal", terminal), ("reader", reader), ("panel", panel), ("hover", hover),
         ("selected", selected), ("border", border), ("borderStrong", borderStrong), ("text", text), ("secondary", secondary),
         ("muted", muted), ("muted2", muted2), ("accent", accent), ("accentFg", accentFg), ("accentBg", accentBg),
-        ("accentLine", accentLine), ("working", working), ("error", error)] }
+        ("accentLine", accentLine), ("working", working), ("error", error),
+        ("synKeyword", synKeyword), ("synString", synString), ("synNumber", synNumber), ("synComment", synComment), ("synType", synType),
+        ("diffAddBg", diffAddBg), ("diffDelBg", diffDelBg), ("diffAddFg", diffAddFg), ("diffDelFg", diffDelFg)] }
 }
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.dark }

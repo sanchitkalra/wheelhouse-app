@@ -23,7 +23,8 @@ public struct ShellCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .sidebar) {
-            item(.toggleSidebar); item(.toggleReader); item(.readerFocus); item(.toggleDock)
+            item(.toggleSidebar); item(.toggleReader); item(.readerCycleSize); item(.toggleDock)
+            item(.readerOutline); item(.readerNextTab); item(.readerPreviousTab); item(.readerToggleDiff)
         }
         CommandGroup(replacing: .saveItem) {   // File ▸ Close: closes the tab, not the window
             item(.closeTab); item(.reopenTab)

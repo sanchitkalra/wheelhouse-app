@@ -12,7 +12,9 @@ import HelmCore
     /// The chord column of the 4.2 table, written out from the contract.
     static let table: [(AppShortcut, Chord, String)] = [
         (.commandBar, ("k", .command), "Command Bar"), (.toggleSidebar, ("b", .command), "Toggle Sidebar"),
-        (.toggleReader, ("b", [.command, .option]), "Toggle Reader"), (.readerFocus, ("\r", [.shift, .command]), "Reader Focus Mode"),
+        (.toggleReader, ("b", [.command, .option]), "Toggle Reader"), (.readerCycleSize, ("\r", [.shift, .command]), "Reader Size: Side, Focus, Full"),
+        (.readerOutline, ("o", [.shift, .command]), "Reader Outline"), (.readerNextTab, ("]", [.shift, .command]), "Next Reader Tab"),
+        (.readerPreviousTab, ("[", [.shift, .command]), "Previous Reader Tab"), (.readerToggleDiff, ("d", [.shift, .command]), "Toggle Diff"),
         (.toggleDock, ("j", .command), "Toggle Terminal Dock"), (.closeTab, ("w", .command), "Close Tab"),
         (.reopenTab, ("t", [.shift, .command]), "Reopen Closed Tab"), (.newProject, ("n", .command), "New Project"),
         (.newSession, ("t", .command), "New Session"), (.archiveProject, ("a", [.control, .command]), "Archive Project"),
@@ -26,7 +28,7 @@ import HelmCore
         #expect(Set(keys).count == keys.count)
         #expect(Set(AppShortcut.all).count == AppShortcut.all.count, "no shortcut listed twice")
         #expect(Set(AppShortcut.all.map(\.title)).count == AppShortcut.all.count, "titles are unique")
-        #expect(AppShortcut.all.count == 23)
+        #expect(AppShortcut.all.count == 27)
     }
 
     @Test func registryMatchesTheContractTable() {
@@ -55,7 +57,7 @@ import HelmCore
             for c in KeyContext.allCases {
                 let b = KeyRouting.behaviour(s, in: c)
                 switch (c, b) {
-                case (.terminal, .run), (.dock, .run): break
+                case (.terminal, .run), (.dock, .run), (.reader, .run): break
                 case (.sheet, .ignored): break
                 case (.commandBar, _): #expect(b == ((s == .commandBar || s == .closeTab) ? .run : .ignored), "\(s.title) with the bar open")
                 default: Issue.record("\(s.title) in \(c): unexpected \(b)")
@@ -63,7 +65,7 @@ import HelmCore
                 rows += 1
             }
         }
-        #expect(rows == AppShortcut.all.count * KeyContext.allCases.count && KeyContext.allCases.count == 4)
+        #expect(rows == AppShortcut.all.count * KeyContext.allCases.count && KeyContext.allCases.count == 5)
     }
 
     // MARK: ShellCommands generated from the registry (structural: SwiftUI Commands cannot be introspected)
@@ -160,8 +162,8 @@ import HelmCore
         m.perform(.toggleSidebar); #expect(m.layout.sidebarCollapsed)
         m.perform(.toggleReader); #expect(!m.layout.readerOpen)
         m.perform(.toggleReader); #expect(m.layout.readerOpen)
-        m.perform(.readerFocus); #expect(m.layout.readerFocus)
-        m.perform(.readerFocus); #expect(!m.layout.readerFocus)
+        m.perform(.readerCycleSize); #expect(m.layout.readerFocus)
+        m.perform(.readerCycleSize); #expect(!m.layout.readerFocus)
         let tick = m.dockFocusTick
         m.perform(.toggleDock); #expect(m.layout.dockOpen && m.dockFocusTick == tick + 1, "⌘J opens the dock and moves focus into it")
         m.layout.dockOpen = false
