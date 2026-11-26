@@ -256,14 +256,21 @@ public final class TerminalSurfaceView: NSView {
     }
 
     // MARK: mouse
+    // While an app (Claude Code) has mouse reporting on, Ghostty only treats a click as a link click when Shift is held too,
+    // so cmd-click adds Shift then. With reporting off, cmd+shift finds NO link (MouseCaptureLinkTests), so plain shells stay as they are.
+    private func mouseMods(_ f: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
+        let base = mods(f)
+        guard f.contains(.command), let surface, ghostty_surface_mouse_captured(surface) else { return base }
+        return ghostty_input_mods_e(base.rawValue | GHOSTTY_MODS_SHIFT.rawValue)
+    }
     private func pos(_ e: NSEvent) {
         guard let surface else { return }
         let p = convert(e.locationInWindow, from: nil)
-        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mods(e.modifierFlags))
+        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mouseMods(e.modifierFlags))
     }
     private func button(_ e: NSEvent, _ st: ghostty_input_mouse_state_e, _ b: ghostty_input_mouse_button_e) {
         guard let surface else { return }
-        pos(e); _ = ghostty_surface_mouse_button(surface, st, b, mods(e.modifierFlags))
+        pos(e); _ = ghostty_surface_mouse_button(surface, st, b, mouseMods(e.modifierFlags))
     }
     public override func mouseDown(with e: NSEvent) { window?.makeFirstResponder(self); button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT) }
     public override func mouseUp(with e: NSEvent) { button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
