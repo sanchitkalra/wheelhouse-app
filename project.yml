@@ -7,6 +7,7 @@ packages:
   HelmAgents:   { path: Packages/HelmAgents }
   HelmTerminal: { path: Packages/HelmTerminal }
   HelmUI:       { path: Packages/HelmUI }
+  HelmReader:   { path: Packages/HelmReader }
   HelmShell:    { path: Packages/HelmShell }
 targets:
   Helm:
@@ -35,6 +36,7 @@ targets:
       - { package: HelmAgents }
       - { package: HelmTerminal }
       - { package: HelmUI }
+      - { package: HelmReader }
       - { package: HelmShell }
   helmd:
     type: tool

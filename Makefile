@@ -1,4 +1,4 @@
-PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI HelmShell
+PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI HelmReader HelmShell
 XB := xcodebuild -project Helm.xcodeproj -scheme Helm -destination 'platform=macOS' -derivedDataPath .build/xcode
 .PHONY: bootstrap build test test-ui snapshots lint ghosttykit test-real soak
 bootstrap:
