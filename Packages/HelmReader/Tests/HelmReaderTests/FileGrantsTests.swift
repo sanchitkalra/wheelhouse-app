@@ -43,7 +43,7 @@ import Foundation
     @Test func revokeOnClose() {
         let r = ModelRig()
         let id = r.open("/work/a.md")
-        let token = r.grants.grant(canonicalPath: "/work/a.md")   // same path: any token for it must die with the tab
+        let token = r.model.token(for: id!)!
         #expect(r.grants.path(for: token) == "/work/a.md")
         r.model.close(id!)
         #expect(!r.grants.isGranted("/work/a.md"))

@@ -8,6 +8,8 @@ import Foundation
         let g = FileGrants()
         let t = g.grant(canonicalPath: "/a/b.md")
         #expect(g.path(for: t) == "/a/b.md" && g.isGranted("/a/b.md") && g.grant(canonicalPath: "/a/b.md") == t)
+        g.revoke(canonicalPath: "/a/b.md")   // two grants above, so one revoke leaves it (reference-counted)
+        #expect(g.isGranted("/a/b.md"))
         g.revoke(canonicalPath: "/a/b.md")
         #expect(g.path(for: t) == nil && !g.isGranted("/a/b.md"))
     }
