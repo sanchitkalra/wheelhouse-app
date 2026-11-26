@@ -73,3 +73,12 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Order change (user 2026-11-24): build throwaway sessions (M-T) BEFORE M6. M6 contract written, awaiting the user's answers to 10 open questions.
 - M6 started 2026-11-26 (user: "build M6 first"; throwaway sessions M-T moved after M6, contract mt.md ready). Open questions answered with the architect's recommended defaults (contract m6.md "Answers").
 - Codex (user 2026-11-25): Codex 0.171+ has its own in-terminal reader ("tui_workspace", on by default); plan: launch Helm-run Codex with `--disable tui_workspace` (verified flag exists; effect on the viewer untested; also removes side chats/sidebar) - awaiting user OK. Codex has hooks (hooks.json, PermissionRequest, trust via /hooks) for a later milestone.
+- M6 usable build (2026-11-26, committed 7f1e146, all packages green, Debug build OK). NOT done, deferred until usage allows (user: "usable version now, fixes later"):
+  1. Reviewer pass over the M6 diff (agent was stopped; blockers/should-fix unknown). Contract R1-R11, no-network layers, GitDiffProvider safety, key leakage, focus in full mode, a11y labels, vendor.lock check, `make lint`.
+  2. `make snapshots` + ui-polisher comparison to design/1-main.png and 6-focus.png.
+  3. Missing tests: live Ghostty detection test, git 5 s timeout, web-level live-reload latency, outline keyboard, `make test-ui`.
+  4. Perf numbers (500-line markdown <100 ms, edit-to-screen <300 ms) not measured live.
+  5. Ghostty detection on REAL Claude/Codex output (hard-wrapped paths and bare names like PLAN.md are NOT detected in synthetic tests); rejoin fallback (contract 2.4.2) unbuilt, needs user approval.
+  6. Codex `--disable tui_workspace` launch flag: awaiting user OK.
+  7. Prod install (/Applications) not done; the Debug app is at .build/xcode/Build/Products/Debug/Helm.app.
+  8. Docs: HANDOFF.md not yet updated for M6. Throwaway sessions (M-T) is next after M6 (contract mt.md, 9 open questions).
