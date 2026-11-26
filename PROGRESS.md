@@ -71,3 +71,5 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - M6 path detection (user 2026-11-24): rely on Ghostty's built-in detection first; roll our own (rejoin hard-wrapped paths) only if it falls short on real output.
 - M6 UI (user 2026-11-24): expand/collapse icon (diagonal double arrow) in reader header toggles full-window reading; label + tooltip with shortcut; glyph test.
 - Order change (user 2026-11-24): build throwaway sessions (M-T) BEFORE M6. M6 contract written, awaiting the user's answers to 10 open questions.
+- M6 started 2026-11-26 (user: "build M6 first"; throwaway sessions M-T moved after M6, contract mt.md ready). Open questions answered with the architect's recommended defaults (contract m6.md "Answers").
+- Codex (user 2026-11-25): Codex 0.171+ has its own in-terminal reader ("tui_workspace", on by default); plan: launch Helm-run Codex with `--disable tui_workspace` (verified flag exists; effect on the viewer untested; also removes side chats/sidebar) - awaiting user OK. Codex has hooks (hooks.json, PermissionRequest, trust via /hooks) for a later milestone.
