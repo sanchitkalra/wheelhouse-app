@@ -1,6 +1,6 @@
 # Wheelhouse — handoff (2026-11-23)
 
-Read this first in a fresh session, then `CLAUDE.md`, `WHEELHOUSE_PLAN.md` (source of truth for behaviour; `design/*.png` wins on visuals) and `PROGRESS.md` (milestone log + backlog). Memory notes live in `~/.claude/projects/-Users-sanchitkalra-work-wheelhouse-coder/memory/` (indexed by `MEMORY.md`).
+Read this first in a fresh session, then `CLAUDE.md`, `WHEELHOUSE_PLAN.md` (source of truth for behaviour; `design/*.png` wins on visuals) and `PROGRESS.md` (milestone log + backlog). Memory notes live in `~/.claude/projects/-Users-sanchitkalra-work-helm-coder/memory/` (indexed by `MEMORY.md`).
 
 ## What Wheelhouse is
 Native macOS SwiftUI app that orchestrates many AI coding-agent sessions (Claude Code live; Codex and Pi launch-only). Hierarchy: **Repo → Project → Session**. A project owns one git worktree + branch (sibling folder of the repo). Terminals are embedded Ghostty (GhosttyKit, Zig, Metal). Live state comes from Claude hooks → `wheelhouse-hook` → Unix socket → `wheelhoused` → SQLite → UI.
@@ -38,7 +38,7 @@ Session-id hijack by child claude processes (rename tracking), finished sessions
 5. **Child-process events**: a second claude process inside a tab still reports state into that tab (e.g. its "done" can flip the tab). The session id is now bound to the first id only.
 6. Drag-drop follow-ups: drop highlight, dropping a folder on the sidebar to start a project.
 7. Known gaps: no exit codes from Ghostty on macOS; no IME; status bar lacks model/tokens/cost; Archive view keyboard/↩-default behaviours and ConfirmSheet key defaults unverified by eye; M5 command-bar open latency (<50 ms) never measured live; command-bar NSPanel look unverified.
-8. **Rename the product to "Wheelhouse"** only after all milestones are done (memory `rename-to-wheelhouse`).
+8. **Rename Helm → Wheelhouse**: done 2026-12-01 (code and repo). The installed /Applications app and its data dir still use the old Helm names until migrated (docs/development.md).
 9. Open decisions awaiting the user: ad-hoc re-signing of helper binaries (`docs/decisions/m3-helper-signing.md`; it is not release signing), worktree default location (sibling folder, accepted for now).
 
 ## Immediate next steps for the new session

@@ -59,7 +59,7 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Onboarding flow: suggest repos from Claude/Codex/Pi history; detect agents; install Claude hooks itself with consent (merge, backup, no copy/paste).
 - Import existing sessions (Claude ~987 transcripts, Codex ~35, Pi ~4 on this machine) as closed, resumable Wheelhouse sessions, with a preview.
 - Project view: show other worktrees of the repo; PR list should follow the worktree's current branch and show "+N more"; fetch before creating a worktree and base on origin/<default>; "N behind origin/main" + "Update from main".
-- Rename the product Wheelhouse → Wheelhouse only after all milestones.
+- DONE 2026-12-01: product renamed Helm → Wheelhouse (done early on request; published at github.com/sanchitkalra/wheelhouse-app). Live install still on old Helm paths; see docs/development.md "Migrating an old Helm install".
 - Throwaway sessions: quick sessions not under any project (recommended: a reserved non-git "Scratch" project, no schema change; promote to a real project later).
 - DONE 2026-11-23: drag and drop files/images/text onto terminal panes (shell-escaped paths pasted at the prompt, never a newline; images via temp PNG). Not yet: drop highlight, dropping a folder on the sidebar to start a project.
 
