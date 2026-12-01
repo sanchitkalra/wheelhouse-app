@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="design/logo/wheelhouse.png" alt="Wheelhouse" width="96">
+  <img src="design/logo/beacon.png" alt="Wheelhouse" width="96">
 </p>
 
 <h1 align="center">Wheelhouse</h1>
