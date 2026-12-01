@@ -14,5 +14,5 @@
 - Command block uses ScrollView + max 96 pt (about 5 lines) instead of ViewThatFits, which kept a 96 pt slot even for one-line commands when a flexible ScrollView was a candidate.
 
 ## Sheets and snapshots
-- `helmFreezeMotion` switches the approval bar, rules sheet and always-allow sheet to static layouts (ImageRenderer cannot draw ScrollView): the 96/120 pt caps are not exercised in snapshots.
+- `wheelhouseFreezeMotion` switches the approval bar, rules sheet and always-allow sheet to static layouts (ImageRenderer cannot draw ScrollView): the 96/120 pt caps are not exercised in snapshots.
 - Always-allow command block also gets a `border` hairline (same light-mode reason).

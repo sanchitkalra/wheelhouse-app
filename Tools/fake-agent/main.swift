@@ -1,7 +1,7 @@
-// fake-agent <script.jsonl> [--hook <path>]   (HELM_HOOK env also works; default: helm-hook next to this binary)
+// fake-agent <script.jsonl> [--hook <path>]   (WHEELHOUSE_HOOK env also works; default: wheelhouse-hook next to this binary)
 // Script lines: {"after_ms":200,"emit":"UserPromptSubmit"} {"emit":"PermissionRequest","tool":"Bash","command":"..."}
 //               {"print":"text"} {"exit":1} {"hold":true}  (hold = stay alive until killed, like an idle interactive agent)
-// HELM_FAKE_MARKER_DIR=<dir> (UI tests, m5.md 4.3): stdin goes raw if it is a tty, every byte received is appended to
+// WHEELHOUSE_FAKE_MARKER_DIR=<dir> (UI tests, m5.md 4.3): stdin goes raw if it is a tty, every byte received is appended to
 //   <dir>/stdin.log, and when a PermissionRequest resolves a marker file `allowed` or `native` is written there.
 import Foundation
 
@@ -45,18 +45,18 @@ guard let scriptPath = args.first, let text = try? String(contentsOfFile: script
 }
 let selfDir = (Bundle.main.executablePath ?? CommandLine.arguments[0] as String) as NSString // argv[0] is "-fake-agent" under login(1)
 let selfDirPath = selfDir.deletingLastPathComponent
-let hook = args.firstIndex(of: "--hook").map { args[$0 + 1] } ?? ProcessInfo.processInfo.environment["HELM_HOOK"]
-    ?? (selfDirPath.isEmpty ? "." : selfDirPath) + "/helm-hook"
+let hook = args.firstIndex(of: "--hook").map { args[$0 + 1] } ?? ProcessInfo.processInfo.environment["WHEELHOUSE_HOOK"]
+    ?? (selfDirPath.isEmpty ? "." : selfDirPath) + "/wheelhouse-hook"
 let agentSession = UUID().uuidString
 let cwd = FileManager.default.currentDirectoryPath
-let markerDir = ProcessInfo.processInfo.environment["HELM_FAKE_MARKER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+let markerDir = ProcessInfo.processInfo.environment["WHEELHOUSE_FAKE_MARKER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
 let pump = StdinPump(logPath: markerDir.map { $0 + "/stdin.log" })
 func marker(_ name: String, _ detail: String) {
     guard let markerDir else { return }
     try? detail.write(toFile: markerDir + "/" + name, atomically: true, encoding: .utf8)
 }
 
-/// Runs helm-hook with realistic stdin JSON; returns its stdout.
+/// Runs wheelhouse-hook with realistic stdin JSON; returns its stdout.
 func emit(_ event: String, _ extra: [String: Any] = [:]) -> String {
     var obj: [String: Any] = ["session_id": agentSession, "transcript_path": "/tmp/fake-agent.jsonl",
                               "cwd": cwd, "hook_event_name": event]
@@ -87,7 +87,7 @@ for raw in text.split(separator: "\n") where !raw.trimmingCharacters(in: .whites
         let out = emit(name, ["tool_name": tool, "tool_input": ["command": cmd]])
         if out.contains("\"behavior\":\"allow\"") {
             marker("allowed", cmd)
-            print("[fake-agent] approved by Helm: \(cmd)")
+            print("[fake-agent] approved by Wheelhouse: \(cmd)")
         } else {
             marker("native", cmd)
             print("[fake-agent] Allow \(tool) `\(cmd)`? [y/N] ", terminator: "")

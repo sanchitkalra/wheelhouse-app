@@ -1,5 +1,5 @@
-PKGS := HelmCore HelmIPC HelmAgents HelmTerminal HelmUI HelmReader HelmShell
-XB := xcodebuild -project Helm.xcodeproj -scheme Helm -destination 'platform=macOS' -derivedDataPath .build/xcode
+PKGS := WheelhouseCore WheelhouseIPC WheelhouseAgents WheelhouseTerminal WheelhouseUI WheelhouseReader WheelhouseShell
+XB := xcodebuild -project Wheelhouse.xcodeproj -scheme Wheelhouse -destination 'platform=macOS' -derivedDataPath .build/xcode
 .PHONY: bootstrap build test test-ui snapshots lint ghosttykit test-real soak
 bootstrap:
 	@command -v xcodegen >/dev/null || { echo "brew install xcodegen"; exit 1; }
@@ -14,14 +14,14 @@ test:
 	@for p in $(PKGS); do (cd Packages/$$p && $(if $(TMO),$(TMO) 600 ,)swift test 2>&1 | tail -3) || { echo "$$p: tests failed or timed out"; exit 1; }; done
 # XCUITest (needs a logged-in GUI session; the first run asks for Accessibility permission for the test runner)
 test-ui: bootstrap
-	$(XB) test -only-testing:HelmUITests | tail -25
+	$(XB) test -only-testing:WheelhouseUITests | tail -25
 lint test-real soak:
-	@echo "$@: not implemented yet (see HELM_PLAN.md Appendix D)"
+	@echo "$@: not implemented yet (see WHEELHOUSE_PLAN.md Appendix D)"
 ghosttykit:
 	cd vendor/ghostty && zig build -Doptimize=ReleaseFast -Demit-xcframework=true -Dxcframework-target=native
 	printf 'module GhosttyKit {\n  header "ghostty.h"\n  export *\n}\n' > vendor/ghostty/macos/GhosttyKit.xcframework/macos-arm64/Headers/module.modulemap
 	@ls -d vendor/ghostty/macos/GhosttyKit.xcframework
 snapshots:
-	cd Packages/HelmUI && HELM_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
-	cd Packages/HelmShell && HELM_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
+	cd Packages/WheelhouseUI && WHEELHOUSE_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
+	cd Packages/WheelhouseShell && WHEELHOUSE_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
 	@ls artifacts/snapshots

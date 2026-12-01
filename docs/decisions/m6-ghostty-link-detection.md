@@ -4,7 +4,7 @@ Verdict: **UNVERIFIED on real agent output; sufficient on synthetic output excep
 Do not call it "sufficient" until the live replay below is done on the user's machine.
 
 ## What was tested (headless, real Ghostty surface, repeatable)
-`Packages/HelmTerminal/Tests/HelmTerminalTests/LinkDetectionRealSurfaceTests.swift` creates a real `TerminalSurfaceView`, has the child `cat` a fixture, then synthesises a cmd-held pointer move (`ghostty_surface_mouse_pos` with `GHOSTTY_MODS_SUPER`) and a cmd-click (press + release) on each case, and records what `GHOSTTY_ACTION_MOUSE_OVER_LINK` / `GHOSTTY_ACTION_OPEN_URL` delivered through `onHoverLink` / `onOpenLink` (the real `action_cb` path). Run: `swift test --filter LinkDetection` in `Packages/HelmTerminal` (about 40 s; prints one `LINKDETECT` row per case).
+`Packages/WheelhouseTerminal/Tests/WheelhouseTerminalTests/LinkDetectionRealSurfaceTests.swift` creates a real `TerminalSurfaceView`, has the child `cat` a fixture, then synthesises a cmd-held pointer move (`ghostty_surface_mouse_pos` with `GHOSTTY_MODS_SUPER`) and a cmd-click (press + release) on each case, and records what `GHOSTTY_ACTION_MOUSE_OVER_LINK` / `GHOSTTY_ACTION_OPEN_URL` delivered through `onHoverLink` / `onOpenLink` (the real `action_cb` path). Run: `swift test --filter LinkDetection` in `Packages/WheelhouseTerminal` (about 40 s; prints one `LINKDETECT` row per case).
 Surfaces: 125 columns (case lines) and 41 columns (soft wrap). Every case below was hovered and clicked; hover and open agreed in every row.
 
 | Case (text around it) | Ghostty `raw` | Verdict |
@@ -36,7 +36,7 @@ Source facts (vendored Ghostty, `src/config/url.zig`, `Surface.zig`): the defaul
 - Live Claude Code and Codex output: needs the user's machine (Claude's and Codex's own renderers decide where they hard-wrap, how they box and what they bold or underline). No capture exists in `Tests/Fixtures/terminal-links/` yet. Step 4 of 2.3 is open: replay one captured Claude session and one Codex session through this same harness (`run(_:width:)` takes plain text, so recorded bytes can be fed with minimal change).
 - Bold/underline/colour SGR around paths, Claude TUI redraws and alternate-screen behaviour (the fixture is plain text).
 - A real pointer through AppKit tracking areas (the harness calls the Ghostty C API with the same arguments `TerminalSurfaceView.pos/button` pass).
-- The `HELM_LINK_VERIFY` env gating of 2.3 is not used: the synthetic suite runs in `make test`.
+- The `WHEELHOUSE_LINK_VERIFY` env gating of 2.3 is not used: the synthetic suite runs in `make test`.
 
 ## Recommendation
-Ship on the built-in detection. Expect the common case (an absolute or `dir/file` path on one row, with or without `:line:col`) to work. Hard-wrapped paths in agent boxes are the likely real-world gap: if the live replay shows it matters, approve contingency 2.4.2. Debug logging: `HELM_LINK_LOG=<file>` (DEBUG builds only) appends `{"t","kind","sha","len"}` per hover/open; it records a SHA-256 prefix and the length, never the text (deviation from 2.3 step 1, which allowed the raw string; the test output above is the exact-text evidence).
+Ship on the built-in detection. Expect the common case (an absolute or `dir/file` path on one row, with or without `:line:col`) to work. Hard-wrapped paths in agent boxes are the likely real-world gap: if the live replay shows it matters, approve contingency 2.4.2. Debug logging: `WHEELHOUSE_LINK_LOG=<file>` (DEBUG builds only) appends `{"t","kind","sha","len"}` per hover/open; it records a SHA-256 prefix and the length, never the text (deviation from 2.3 step 1, which allowed the raw string; the test output above is the exact-text evidence).

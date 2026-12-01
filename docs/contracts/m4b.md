@@ -17,10 +17,10 @@ Source of truth for this round. Extends `docs/contracts/m4.md` (read it first). 
 - **Empty session**: no `session_events` row with kind `working` (never received a prompt) AND `title` still the default ("Claude Code N", "Codex N", "Pi N", "Fake agent N", "Session …"). Open sessions are never "empty-cleared" by the bulk action; on **close** of a running/open session that is empty → deleted instead of ended.
 - **Remove session** = hard delete of the session, its `session_events`, its `pending_approvals`, and any child sessions (`parent_session_id`), in one transaction. Todos are untouched. Closing the terminal first if running.
 
-## HelmCore API (implementer A2 lands these FIRST as compiling stubs, then implements)
+## WheelhouseCore API (implementer A2 lands these FIRST as compiling stubs, then implements)
 ```swift
 // Store
-extension HelmStore {
+extension WheelhouseStore {
     public func deleteSession(id: String) throws                                   // transaction, see Definitions
     public func isEmptySession(id: String) throws -> Bool                          // see Definitions
     @discardableResult public func clearEmptySessions(projectId: String?) throws -> Int   // only ended+empty; nil = all projects; returns count
@@ -72,9 +72,9 @@ public func startTodoAsProject(_ todoID: String)         // opens the sheet pref
 ```
 
 ## Ownership (disjoint)
-- **A2** (HelmCore + sessions): `Packages/HelmCore/Sources/**`, `Packages/HelmShell/Sources/HelmShell/SessionManager.swift`, `Packages/HelmAgents/Sources/**` (prompt argv). No tests (test-engineer), no UI.
-- **B1** (new-project flow, start-as-project): `NewProjectModel*.swift`, `NewProjectSheet*.swift`, new `ShellModel+StartTodo.swift`, new-project parts of `ShellModel+Projects.swift`, `ShellModel+NewProject*.swift`, repo-card row view (new file `RepoCardRow.swift`), `Apps/Helm/OpenPanelFolderPicker.swift` if needed.
-- **B2** (todos UI, archive, session removal, picker hint, header): `Packages/HelmUI/Sources/HelmUI/SidebarRows.swift`, `TodoEntry.swift`, `SidebarView.swift`, `ArchivePopover.swift` (→ `ArchiveView.swift`), `ProjectTimeline.swift`, `ProjectHeader.swift`, `ProjectView*.swift`, `AgentPickerSheet.swift`, `ShellCommands.swift`, `RootShell.swift`, `CenterView.swift`, `TodoListActions.swift`, new `ShellModel+Archive.swift`.
+- **A2** (WheelhouseCore + sessions): `Packages/WheelhouseCore/Sources/**`, `Packages/WheelhouseShell/Sources/WheelhouseShell/SessionManager.swift`, `Packages/WheelhouseAgents/Sources/**` (prompt argv). No tests (test-engineer), no UI.
+- **B1** (new-project flow, start-as-project): `NewProjectModel*.swift`, `NewProjectSheet*.swift`, new `ShellModel+StartTodo.swift`, new-project parts of `ShellModel+Projects.swift`, `ShellModel+NewProject*.swift`, repo-card row view (new file `RepoCardRow.swift`), `Apps/Wheelhouse/OpenPanelFolderPicker.swift` if needed.
+- **B2** (todos UI, archive, session removal, picker hint, header): `Packages/WheelhouseUI/Sources/WheelhouseUI/SidebarRows.swift`, `TodoEntry.swift`, `SidebarView.swift`, `ArchivePopover.swift` (→ `ArchiveView.swift`), `ProjectTimeline.swift`, `ProjectHeader.swift`, `ProjectView*.swift`, `AgentPickerSheet.swift`, `ShellCommands.swift`, `RootShell.swift`, `CenterView.swift`, `TodoListActions.swift`, new `ShellModel+Archive.swift`.
 - Shared files (`ShellModel.swift`, `PaneView.swift` CenterActions, `ProjectActions.swift`): small additive edits only, in your own `// MARK:` block, re-read before editing (another agent may have changed it).
 - Lead only: Package.swift, project.yml, Makefile, CLAUDE.md, PROGRESS.md. Nobody runs git (subagents never commit).
 

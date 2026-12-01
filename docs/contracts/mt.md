@@ -4,22 +4,22 @@ Schema is unchanged (schema-v1.sql, user-approved; no migration, no new column, 
 
 ## 0. Invariants (each has a named test in section 9)
 - **S1** Scratch is identified **only** by the reserved ids `Scratch.repoID` / `Scratch.projectID`. Name, path, position and status never decide.
-- **S2** `ensureScratch` is idempotent, writes only those two rows, and never deletes anything. `HelmStore.init` never calls it (in-memory stores, sample data and snapshots stay scratch-free).
+- **S2** `ensureScratch` is idempotent, writes only those two rows, and never deletes anything. `WheelhouseStore.init` never calls it (in-memory stores, sample data and snapshots stay scratch-free).
 - **S3** No git process is ever spawned with the scratch repo, root or a scratch folder as its subject. Every `ProjectService` entry point refuses scratch with `ProjectError.reserved`.
-- **S4** Deletion is confined: only a **direct child directory of the canonical root, whose name matches the pattern Helm generates (2), that is not a symlink**, can ever be removed. Never the root, never a path with `..`, never a symlink target, never anything else the user put in the root.
+- **S4** Deletion is confined: only a **direct child directory of the canonical root, whose name matches the pattern Wheelhouse generates (2), that is not a symlink**, can ever be removed. Never the root, never a path with `..`, never a symlink target, never anything else the user put in the root.
 - **S5** A folder with content is never deleted without the explicit "also delete folders with files" choice, and without it the session row stays with it (a folder is never separated from its session by Clear scratch).
-- **S6** Clear scratch deletes only sessions that are in the Scratch project, closed (not a tab the manager tracks), top-level, and whose `cwd` is a Helm-made scratch folder. A session with any other `cwd` (future imports) is never deleted by it.
+- **S6** Clear scratch deletes only sessions that are in the Scratch project, closed (not a tab the manager tracks), top-level, and whose `cwd` is a Wheelhouse-made scratch folder. A session with any other `cwd` (future imports) is never deleted by it.
 - **S7** Bypass-permissions is never the default and never persisted for scratch (same `chooseAgent`/picker path as every project).
 - **S8** Nothing under `~/.claude` (or any agent config) is read, written or deleted by this feature; the sheet says transcripts are not removed.
 - **S9** Scratch never appears in: repo groups, archive flows, rename, worktree/branch/PR UI, todo linking, New-project repo choices, `Recent`, the `N live` counts.
 - **S10** A session moved out of Scratch protects its folder: a folder is an **orphan** only when no `sessions.cwd` in any project equals it.
 
-## 1. Identity and persistence (HelmCore, A)
+## 1. Identity and persistence (WheelhouseCore, A)
 
 ### 1.1 Reserved values
 ```swift
 public enum Scratch {
-    public static let repoID = "helm.scratch.repo", projectID = "helm.scratch.project"   // fixed strings; every other id is a UUID
+    public static let repoID = "wheelhouse.scratch.repo", projectID = "wheelhouse.scratch.project"   // fixed strings; every other id is a UUID
     public static let name = "Scratch"                                                   // the only display name; the stored name is never shown
     public static func isScratch(repoID: String) -> Bool
     public static func isScratch(projectID: String) -> Bool
@@ -29,9 +29,9 @@ public enum ScratchError: Error, Equatable, Sendable { case pathTaken(String), r
 ```
 Both are `id TEXT PRIMARY KEY`, so a duplicate **cannot** exist. A user repo/project called "Scratch" is an ordinary row (S1).
 
-### 1.2 `ensureScratch` (one write transaction, run by `HelmApp` right after `HelmStore(path:)`, before `attach`)
+### 1.2 `ensureScratch` (one write transaction, run by `WheelhouseApp` right after `WheelhouseStore(path:)`, before `attach`)
 ```swift
-extension HelmStore {
+extension WheelhouseStore {
     /// rootPath = canonical scratch root (1.3). On error the app runs with Scratch unavailable (section 5).
     @discardableResult public func ensureScratch(rootPath: String, now: Int) throws -> ScratchRef
 }
@@ -48,9 +48,9 @@ extension HelmStore {
 Deleted rows (manual DB edit) are recreated. Existing DBs: the only change is these two rows (no DDL, forward-only migrator untouched). A failure of `ensureScratch` is logged and **non-fatal**.
 
 ### 1.3 Root location
-`ScratchFolders.root(besideDatabase: path) -> URL?` = `<dir of the DB>/<db file stem>-scratch`, e.g. `.../Helm/helm-scratch` (release) and `.../Helm/helm-debug-scratch` (Debug), so a Debug run can never clear prod folders. `nil` for a memory store (Scratch unavailable). `HELM_DB` overrides therefore move the root with the DB (UI tests use a temp dir).
+`ScratchFolders.root(besideDatabase: path) -> URL?` = `<dir of the DB>/<db file stem>-scratch`, e.g. `.../Wheelhouse/wheelhouse-scratch` (release) and `.../Wheelhouse/wheelhouse-debug-scratch` (Debug), so a Debug run can never clear prod folders. `nil` for a memory store (Scratch unavailable). `WHEELHOUSE_DB` overrides therefore move the root with the DB (UI tests use a temp dir).
 
-## 2. Folders and confinement (`ScratchFolders`, HelmCore, A)
+## 2. Folders and confinement (`ScratchFolders`, WheelhouseCore, A)
 ```swift
 public enum FolderState: Equatable, Sendable { case missing, empty, hasContent(items: Int, bytes: Int64, truncated: Bool) }
 public struct ScratchFolders: Sendable {
@@ -72,7 +72,7 @@ public struct ScratchFolders: Sendable {
 - Foreign entries in the root (a file the user dropped, a folder with another name) are invisible to every operation (S4).
 - Folders are mode 0700. Everything uses `FileManager`/POSIX on explicit paths, never a shell and never `rm`.
 
-## 3. Clear scratch (`ScratchService`, HelmCore, A)
+## 3. Clear scratch (`ScratchService`, WheelhouseCore, A)
 ```swift
 public struct ScratchItem: Equatable, Sendable, Identifiable {
     public var id: String                 // session id, or the folder path for an orphan
@@ -92,7 +92,7 @@ public struct ScratchPlan: Equatable, Sendable {
 }
 public struct ScratchResult: Equatable, Sendable { public var sessionsDeleted: Int, foldersDeleted: Int, kept: Int, failures: [String] }
 public final class ScratchService: Sendable {
-    public init(store: HelmStore, folders: ScratchFolders, now: @escaping @Sendable () -> Int = { Int(Date().timeIntervalSince1970) })
+    public init(store: WheelhouseStore, folders: ScratchFolders, now: @escaping @Sendable () -> Int = { Int(Date().timeIntervalSince1970) })
     /// Does file I/O: call off the main actor. olderThanDays nil = everything closed. Never mutates.
     public func plan(excluding tracked: Set<String>, olderThanDays: Int?) throws -> ScratchPlan
     /// Re-validates every item right before touching it (state may have changed since the plan).
@@ -101,9 +101,9 @@ public final class ScratchService: Sendable {
 ```
 Rules: candidates are top-level (`parent_session_id IS NULL`) scratch sessions with `ended_at IS NOT NULL`, not in `tracked`, whose `cwd` passes `folders.contains` (S6). Age filter: `lastActivity < now - days*86400`. At `clear`, per item: re-read the row (still in Scratch, still closed, still not tracked) and re-`inspect` the folder; a folder that gained content since the plan, without `includeContent`, is **kept** and counted in `kept`. Order: delete the row tree (`deleteSession`, one transaction, existing) **then** the folder (`removeIfEmpty`; `removeRecursively` only with `includeContent` and for `withContent`); a folder failure goes to `failures` and the folder becomes an orphan listed next time. Orphans with content are deleted only with `includeContent`. Orphan = a `folders()` entry not in `store.sessionCwds()` (a plain `SELECT DISTINCT cwd FROM sessions`, compared in Swift, no `LIKE`).
 
-## 4. Store additions (A, `HelmStore+Scratch.swift`, existing tables only)
+## 4. Store additions (A, `WheelhouseStore+Scratch.swift`, existing tables only)
 ```swift
-extension HelmStore {
+extension WheelhouseStore {
     public func sessionCwds() throws -> Set<String>                                        // S10
     public func scratchSessions() throws -> [Session]                                      // project_id == Scratch.projectID, top-level
     /// "Move to project": session + all descendants get project_id = target (must be live and not Scratch, else StoreError.notFound / ProjectError.reserved);
@@ -124,10 +124,10 @@ extension HelmStore {
 
 Hidden, not disabled (no dead controls). Scratch is **always shown** when available, even with no sessions (discoverability).
 
-## 6. Sessions in Scratch (HelmShell, B)
+## 6. Sessions in Scratch (WheelhouseShell, B)
 
 ### 6.1 Folder per session
-`SessionManager` gains `@ObservationIgnored var scratch: ScratchFolders?` (set by `ShellModel`). In `newSession(projectId:...)`: for `Scratch.projectID` the cwd is `try scratch.makeFolder(sessionID: id, at: now())` instead of `worktreePath ?? repo.path`; order = folder, then row insert (on insert failure `removeIfEmpty`), then launch. A folder failure returns nil and sets `ShellModel.projectError = "Couldn't create a scratch folder: <reason>"` (shown in the project view banner). Titles, `HELM_SESSION_ID`, hooks, approvals and the empty-session rule are the generic ones.
+`SessionManager` gains `@ObservationIgnored var scratch: ScratchFolders?` (set by `ShellModel`). In `newSession(projectId:...)`: for `Scratch.projectID` the cwd is `try scratch.makeFolder(sessionID: id, at: now())` instead of `worktreePath ?? repo.path`; order = folder, then row insert (on insert failure `removeIfEmpty`), then launch. A folder failure returns nil and sets `ShellModel.projectError = "Couldn't create a scratch folder: <reason>"` (shown in the project view banner). Titles, `WHEELHOUSE_SESSION_ID`, hooks, approvals and the empty-session rule are the generic ones.
 - **Auto-discard**: after `deleteSessionIfEmpty(id) == true` for a scratch session, `scratch.removeIfEmpty(cwd)`. A folder that still has content stays (orphan, offered later). Sessions the rule cannot prove empty (Codex/Pi, hooks not installed) are not discarded; Clear scratch handles them.
 - **Resume** of a scratch session whose folder vanished: `ensureFolder(at: cwd)` first (empty folder, same path, so the agent's own cwd-keyed history still resolves), then the normal resume. A `cwd` that fails `contains` is launched as stored (never recreated).
 - **Remove session** (hard delete, M4b) leaves the folder; it becomes an orphan.
@@ -158,7 +158,7 @@ One operation, one entry point: a **scratch session card** (Scratch project view
 - **Does not**: copy or move files, restart the agent, change `cwd`, or touch git. The session keeps working in its scratch folder; the user asks the agent to move files if wanted. The folder is protected from Clear scratch by S10.
 - Archived targets are not offered. Not offered for a session of a real project. No command-bar or tab-menu entry in v1 (open question 3).
 
-## 7. UI (HelmShell views, C; no business logic in views)
+## 7. UI (WheelhouseShell views, C; no business logic in views)
 
 ### 7.1 Sidebar and rail
 - **Scratch group**: pinned **above** all repo groups in the Projects segment (hidden in Todos/Watchers): one row built from the shared row parts (`StateGlyph` of the highest-priority state, name `Scratch`, a count only if 2+ sessions need you, relative time) with the `ScratchGlyph.group` icon, no chevron, no archive row, no context menu, plus a trailing `+` (`ScratchGlyph.add`, tooltip `New throwaway session  ⇧⌘N`). Selecting the row opens the Scratch project view; selection never changes its height (26 px). A hairline separates it from the repos.
@@ -190,7 +190,7 @@ Opened from the header button and the bar action `Clear scratch…`, never from 
 - Confirm button `Delete N sessions` (`Delete N sessions and K folders` with the toggle on); disabled at 0 (body then `Nothing to clear.` and only `Done`). A result line afterwards when `kept` or `failures` are non-zero.
 - a11y: sheet labelled `Clear scratch`; the toggle's value is spoken with the size.
 
-### 7.4 Glyphs (`HelmUI/ScratchGlyph.swift`, like `ReaderGlyph`)
+### 7.4 Glyphs (`WheelhouseUI/ScratchGlyph.swift`, like `ReaderGlyph`)
 `group = "square.dashed"`, `add = "plus"`, `clear = "trash"`, `move = "arrow.right.square"`; each has `label` and `help` strings (`Scratch`, `New throwaway session  ⇧⌘N`, `Clear scratch…`, `Move to project…`). Always rendered through `ShellIconButton`/`Fonts.icon`. Session states reuse `StateGlyph`; no new state glyph.
 
 ## 8. Entry points, command bar, shortcut (B, D)
@@ -215,51 +215,51 @@ Disabled when `!scratchAvailable`. `⌘N` is still New Project; neither chord re
 Rows: `New throwaway session` with trailing installed agents; typing an agent name replaces it with `New throwaway session · Codex` (reuse `newSessionCands`, parametrised by target, ids `action:newScratchSession[.<agent>]`); `↩` starts the default agent normally, `⌘↩` bypass (inert and hint hidden when unsupported, never a silent downgrade), `⌘\` inert. Keywords `scratch throwaway quick temp scrap`. `clearScratch` `↩` opens the sheet. Other rows tolerate Scratch: `newSession` reads `New session in Scratch`, `newProject` has no `in <repo>` subtitle and preselects nothing when Scratch is selected, `archiveProject` hidden, `Recent` excludes Scratch, `N live` counts exclude Scratch, todo-mode chip cycling excludes it, the cache key includes the Scratch project id. Needs-you rows, approve, review and `⌘\` open-in-split behave as for any project.
 
 ## 9. Tests (every state, shortcut and glyph)
-**HelmCore** (temp dirs and temp DBs only, no git):
+**WheelhouseCore** (temp dirs and temp DBs only, no git):
 - `ScratchStoreTests`: `ensureCreatesBothRowsOnce`, `ensureIsIdempotentAndWritesNothingTwice`, `ensureRecreatesDeletedRows`, `ensureRepairsNameStatusRepoId`, `ensureDoesNotTouchSessions`, `pathTakenByUserRepoThrowsAndChangesNothing`, `ensureFollowsMovedRoot`, `storeInitDoesNotCreateScratch` (S2), `reposExcludesScratch`, `snapshotGroupsExcludeScratchAndExposeIt`, `liveCountExcludesScratch`, `needsYouIncludesScratchSessions`, `sampleSnapshotEqualityUnchanged`, `moveSessionMovesTreeAndBumpsTarget`, `moveRejectsArchivedAndScratchTargets`, `sessionCwdsReturnsAllProjects`, `existingV1DatabaseOnlyGainsTwoRows` (open a v1 file seeded with data, ensure, diff every table).
 - `ScratchFoldersTests` (S4/S5): `makeFolderNameMatchesPattern`, `collisionGetsSuffix`, `rootIs0700`, `symlinkRootRejected`, `containsAcceptsOnlyDirectChildWithPattern`, `rejectsDotDotAndRootAndSiblingPrefix` (`root-evil`), `rejectsSymlinkChildEvenToAnotherScratchFolder`, `rejectsSymlinkedParent`, `foreignEntriesInvisible`, `removeIfEmptyNeverRecursive`, `dsStoreOnlyCountsAsEmpty`, `nestedEmptyDirCountsAsContent`, `symlinkInsideCountsAndIsNotFollowed`, `removeRecursivelyUnlinksSymlinkNotTarget` (target outside root survives), `removeRecursivelyRefusesUnconfined`, `inspectTruncatesAtBound`, `ensureFolderRecreatesMissingOnly`, `ensureFolderRefusesUnconfined`.
 - `ScratchServiceTests`: `planBuckets` (empty, missing, content, orphan empty, orphan content, running), `clearNeverTouchesRunningTabs`, `clearKeepsSessionWithContentWithoutConsent` (S5), `clearWithConsentDeletesRowThenFolder`, `folderThatGainedContentSinceThePlanIsKept`, `sessionMovedSinceThePlanIsSkipped`, `movedSessionFolderIsNotAnOrphan` (S10), `clearNeverDeletesSessionWithForeignCwd` (S6, the import seam guard), `clearOnlyTopLevelSessions`, `olderThanFilter`, `orphanContentNeedsConsent`, `folderFailureReportedAndRelisted`, `neverTouchesClaudeDir` (S8: a fake `~/.claude` sibling is byte-equal after plan and clear), `projectServiceRefusesScratch` (every method, S3).
 
-**HelmShell** (fake backend, fake git, temp root):
+**WheelhouseShell** (fake backend, fake git, temp root):
 - `ScratchSessionTests`: `newScratchSessionMakesFolderThenRow`, `cwdIsTheFolderNotTheRoot`, `folderFailureSetsProjectErrorAndNoRow`, `insertFailureRemovesFolder`, `emptyScratchSessionDiscardedOnCloseRemovesFolder`, `discardKeepsFolderWithContent`, `codexSessionNotDiscarded`, `resumeRecreatesMissingFolder`, `resumeLeavesUnconfinedCwdAlone`, `scratchTabsReloadedAfterRelaunch`, `bypassNotDefaultNotPersistedInScratch` (S7), `selectedProjectResolvesScratchAndSurvivesApply`, `scratchSpawnsNoGit`, `scratchNeverUnsafe`, `cmdTInScratchStartsScratchSession`, `removeSessionLeavesFolder`.
 - `ScratchModelTests`: `scratchAvailableTable` (section 5, every row), `openScratchPickerFlagsTarget`, `chooseAgentRoutesToScratchAndSelectsIt`, `pickerWorksWhileArchivedViewed`, `cancelledPickerKeepsSelection`, `startScratchSessionBypassOnlyWhereSupported`, `shownRealProjectNilForScratch`, `todosNeverLinkToScratch`, `newProjectNeverOffersScratch`, `scratchCannotBeArchived` (⌃⌘A, bar, context menu), `moveSessionReparentsAndTabMoves`, `moveToNewProjectPrefillThenMoves`, `moveOffersNoArchivedOrScratchTarget`, `moveOnlyForScratchSessions`, `needsYouRowForScratchSessionLikeAnyOther`, `approvalForScratchSessionLikeAnyOther`, `modalOpenCoversClearAndMove`, plus the section 7.2 test names.
 - `ClearScratchModelTests`: `defaultIsCancelAndConfirmNeedsClick` (↩ = Cancel), `scopeSwitchRecomputesCounts`, `contentToggleOffByDefault`, `confirmTitleReflectsToggle`, `nothingToClearOnlyDone`, `resultLineOnKeptAndFailures`, `copyMentionsClaudeTranscriptsNotRemoved`.
 - `KeyRoutingTests` additions: `newScratchChordIsFreeAndUnique`, `newScratchHasRowInEveryContext`, `newScratchIgnoredInSheetAndBar`, `newScratchOpensScratchPickerFromTerminalAndDock`, `newScratchDisabledWhenUnavailable`, `shellCommandsListNewScratch`, `plainCommandNStillNewProject`.
 - Command bar: availability-table rows for the two actions, `newScratchAgentRowReplacement`, `newScratchBypassInertWhenUnsupported`, `newProjectRowHasNoRepoSubtitleInScratch`, `recentAndLiveCountExcludeScratch`, `todoModeChipExcludesScratch`, `archiveHiddenInScratch`, `clearScratchTypedOnly`, `scratchJumpableAndSelectable`, `cacheKeyIncludesScratch`.
 
-**HelmUI**: `ScratchGlyphTests` (four symbols distinct, non-empty `label`/`help`, `help` of `add` contains `⇧⌘N`).
+**WheelhouseUI**: `ScratchGlyphTests` (four symbols distinct, non-empty `label`/`help`, `help` of `add` contains `⇧⌘N`).
 
 **Snapshots** (dark + light, `png.count > 10_000`): `sidebar-scratch-{dark,light}.png` (group above repos, selected state, needs-you glyph variant), `rail-scratch-dark.png`, `scratch-view-{empty,sessions}-dark.png`, `clear-scratch-sheet-{default,with-files}-dark.png`, `agent-picker-scratch-dark.png`. No design frame exists; judged against the tokens and frames 1 and 8.
 
-**UI tests** (`make test-ui`, GUI session; added to `HelmUITests`): `testNewScratchShortcutOpensPickerFromTerminal` (⇧⌘N -> `agentPicker`, esc; `stdin.log` unchanged), `testScratchSessionRunsInTempFolder` (fake agent prints `pwd`; it matches the pattern under the temp root), `testEmptyScratchDiscardedOnClose` (folder gone, group row remains).
+**UI tests** (`make test-ui`, GUI session; added to `WheelhouseUITests`): `testNewScratchShortcutOpensPickerFromTerminal` (⇧⌘N -> `agentPicker`, esc; `stdin.log` unchanged), `testScratchSessionRunsInTempFolder` (fake agent prints `pwd`; it matches the pattern under the temp root), `testEmptyScratchDiscardedOnClose` (folder gone, group row remains).
 
 ## 10. Decisions
 1. **Reserved ids, not names or paths** (S1): ids are primary keys, so duplicates are impossible and renames are harmless; a user project called "Scratch" stays a normal project. The path is `UNIQUE`, so a squatter is detected, not overridden.
-2. **Two rows, no schema change**: rejected nullable `project_id` (schema v2). `ensureScratch` is app wiring, not a migration, so DBs created by tests, previews and helmd never get Scratch.
+2. **Two rows, no schema change**: rejected nullable `project_id` (schema v2). `ensureScratch` is app wiring, not a migration, so DBs created by tests, previews and wheelhoused never get Scratch.
 3. **`snapshot.scratch` beside `groups`, not inside it**: every existing consumer of `groups` (archive, neighbors, repo lists, todo pickers, counts) ignores Scratch for free (S9); only the few that must see it (selection, relaunch load, command bar, rail) opt in explicitly.
 4. **A folder per session, deleted with its session**: isolation, and the agent's cwd-keyed history keeps resolving on resume. A single shared folder would mix files and make Clear scratch unsafe.
-5. **Helm only ever deletes folders it names** (pattern + direct child + non-symlink): the strongest confinement that needs no bookkeeping table; the root can hold user files safely.
+5. **Wheelhouse only ever deletes folders it names** (pattern + direct child + non-symlink): the strongest confinement that needs no bookkeeping table; the root can hold user files safely.
 6. **Orphan = unreferenced by any session** (S10): makes Move-to-project safe without a flag column.
 7. **No background age-out**: only a user-triggered `Older than 7 days` scope inside the confirmed sheet. Automatic deletion of user files was judged not worth the risk (open question 4).
 8. **Promote re-parents only** (6.3): moving the cwd breaks an agent's cwd-keyed resume; copying files is the agent's job. One op covers "move to project" and "make a project from this".
 9. **Picker target flag instead of selecting Scratch first**: cancelling the picker leaves the user's project selected; choosing selects Scratch.
 10. **⇧⌘N**: pairs with ⌘N (New Project) and is free in the registry and M6.
 11. **Scratch root beside the DB** with a stem-derived name: Debug and prod never share folders.
-12. **Imports (future seam, not built)**: imported sessions with no matching repo will be inserted with `project_id = Scratch.projectID` and their original `cwd`. S6 already guarantees Clear scratch cannot delete them (their `cwd` is not a Helm-made folder) and S4 that their folders are never touched. Nothing else is added now.
+12. **Imports (future seam, not built)**: imported sessions with no matching repo will be inserted with `project_id = Scratch.projectID` and their original `cwd`. S6 already guarantees Clear scratch cannot delete them (their `cwd` is not a Wheelhouse-made folder) and S4 that their folders are never touched. Nothing else is added now.
 
 ## 11. Split for parallel implementers (disjoint ownership; files stay under ~300 lines)
-Lead-only: `Package.swift` files, `project.yml`, `Makefile`, `CLAUDE.md`, `HELM_PLAN.md`, `PROGRESS.md`, `Apps/Helm/HelmApp.swift` (compute the root from `dbPath()`, `ScratchFolders(root:)`, `ensureScratch`, build `ScratchTools`, set it on the model and on `SessionManager`; all failures non-fatal, section 5), and in `ShellModel.swift`: the stored properties of 6.2, `selectedProject` resolving `snapshot.scratch`, `modalOpen`. **Seam commit first**: every public type above as a compiling stub (`Scratch`, `ScratchRef`, `ScratchFolders`, `ScratchService`/`ScratchPlan`, `ScratchGlyph`, `AppShortcut.newScratchSession`, `CommandBarActionID` cases, `IndexedProject.isScratch`, `SidebarSnapshot.scratch`, `ClearScratchModel`/`MoveSessionRequest` shells).
+Lead-only: `Package.swift` files, `project.yml`, `Makefile`, `CLAUDE.md`, `WHEELHOUSE_PLAN.md`, `PROGRESS.md`, `Apps/Wheelhouse/WheelhouseApp.swift` (compute the root from `dbPath()`, `ScratchFolders(root:)`, `ensureScratch`, build `ScratchTools`, set it on the model and on `SessionManager`; all failures non-fatal, section 5), and in `ShellModel.swift`: the stored properties of 6.2, `selectedProject` resolving `snapshot.scratch`, `modalOpen`. **Seam commit first**: every public type above as a compiling stub (`Scratch`, `ScratchRef`, `ScratchFolders`, `ScratchService`/`ScratchPlan`, `ScratchGlyph`, `AppShortcut.newScratchSession`, `CommandBarActionID` cases, `IndexedProject.isScratch`, `SidebarSnapshot.scratch`, `ClearScratchModel`/`MoveSessionRequest` shells).
 
-- **A: core** owns `HelmCore/Scratch/{Scratch.swift, ScratchFolders.swift, ScratchPlan.swift, ScratchService.swift}`, `HelmStore+Scratch.swift` (new), `Snapshot.swift`, `HelmStore+Snapshot.swift`, `HelmStore+Projects.swift` (`repos()`, `createProject` guard), `Projects/ProjectService.swift` (`reserved`).
-- **B: model and keys** owns `HelmShell/ShellModel+Scratch.swift` (new), `SessionManager.swift`, `ShellModel+AgentPicker.swift`, `ShellModel+Sessions.swift`, `ShellModel+Projects.swift` (inspection skip, new-project context, `finishNewProject` move), `ShellModel+Archive.swift` (guards), `ShellModel+RunTodo.swift` (`NewProjectPrefill.moveSessionID`), `TodoListActions.swift` (`shownRealProject`), `KeyRouting.swift`, `ShellCommands.swift`.
-- **C: UI** owns `HelmShell/Scratch/*` (new: `ScratchRowView`, `ScratchHeaderParts`, `ClearScratchSheet`, `ClearScratchModel`, `MoveToProjectSheet`), `SidebarView.swift` (group, footer row, rail), `ProjectHeader.swift`, `ProjectView.swift`, `ProjectSideColumn.swift`, `ProjectTimeline.swift` (card menu), `ProjectOverflowMenu.swift`, `TitleBarView.swift`, `TodoListView.swift` (`shownRealProject`), `AgentPickerSheet.swift` (scratch header), `RootShell.swift` (sheets, status bar), `HelmUI/ScratchGlyph.swift`.
-- **D: command bar** owns `HelmShell/CommandBar/*` (`CommandBarTypes`, `CommandBarEngine`, `CommandBarEngine+Actions`, `CommandBarModel`), `ShellModel+CommandBar.swift`, `ShellModel+CommandBarActions.swift`.
+- **A: core** owns `WheelhouseCore/Scratch/{Scratch.swift, ScratchFolders.swift, ScratchPlan.swift, ScratchService.swift}`, `WheelhouseStore+Scratch.swift` (new), `Snapshot.swift`, `WheelhouseStore+Snapshot.swift`, `WheelhouseStore+Projects.swift` (`repos()`, `createProject` guard), `Projects/ProjectService.swift` (`reserved`).
+- **B: model and keys** owns `WheelhouseShell/ShellModel+Scratch.swift` (new), `SessionManager.swift`, `ShellModel+AgentPicker.swift`, `ShellModel+Sessions.swift`, `ShellModel+Projects.swift` (inspection skip, new-project context, `finishNewProject` move), `ShellModel+Archive.swift` (guards), `ShellModel+RunTodo.swift` (`NewProjectPrefill.moveSessionID`), `TodoListActions.swift` (`shownRealProject`), `KeyRouting.swift`, `ShellCommands.swift`.
+- **C: UI** owns `WheelhouseShell/Scratch/*` (new: `ScratchRowView`, `ScratchHeaderParts`, `ClearScratchSheet`, `ClearScratchModel`, `MoveToProjectSheet`), `SidebarView.swift` (group, footer row, rail), `ProjectHeader.swift`, `ProjectView.swift`, `ProjectSideColumn.swift`, `ProjectTimeline.swift` (card menu), `ProjectOverflowMenu.swift`, `TitleBarView.swift`, `TodoListView.swift` (`shownRealProject`), `AgentPickerSheet.swift` (scratch header), `RootShell.swift` (sheets, status bar), `WheelhouseUI/ScratchGlyph.swift`.
+- **D: command bar** owns `WheelhouseShell/CommandBar/*` (`CommandBarTypes`, `CommandBarEngine`, `CommandBarEngine+Actions`, `CommandBarModel`), `ShellModel+CommandBar.swift`, `ShellModel+CommandBarActions.swift`.
 - **test-engineer** owns `Tests/` dirs, `Tools/fake-agent/*` (a script that prints `pwd`), snapshot baselines; writes from this contract without reading implementations.
 - Seams: D calls B's `openScratchPicker`/`startScratchSession`/`requestClearScratch`; C calls B's `requestMove`/`move`/`requestClearScratch`/`openScratchPicker`/`selectScratch` and reads A's snapshot field; B and C use fakes (`FakeGitWorktree`, fake backend, temp-dir `ScratchFolders`) until integration.
 
 ## Open questions for the user
 1. **Shortcut ⇧⌘N** for `New Throwaway Session`. Recommended: yes.
-2. **Claude's folder-trust prompt (verify, cannot be pre-empted)**: each fresh scratch folder may trigger "Do you trust this folder?" because Helm must not write `~/.claude` (guardrail). If it does on every session, options: accept it, or trust the scratch root yourself once if Claude honours parent-folder trust. Recommended: verify with a real session first, then accept.
+2. **Claude's folder-trust prompt (verify, cannot be pre-empted)**: each fresh scratch folder may trigger "Do you trust this folder?" because Wheelhouse must not write `~/.claude` (guardrail). If it does on every session, options: accept it, or trust the scratch root yourself once if Claude honours parent-folder trust. Recommended: verify with a real session first, then accept.
 3. **Promote entry points**: only the scratch session card (`Move to project…`). Add a tab context-menu item and a command-bar action? Recommended: card only for v1.
 4. **Age-out**: v1 has no automatic deletion at all, only the user-triggered `Older than 7 days` scope. Want a launch-time prompt ("12 scratch sessions older than 7 days, clear?") later? Recommended: no, revisit after use.
 5. **Hookless agents** (Codex, Pi, or Claude without hooks) can never be proven empty, so they are not auto-discarded and need Clear scratch. Accept? Recommended: yes.

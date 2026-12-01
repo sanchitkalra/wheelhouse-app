@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="630" viewBox="0 0 1000 630" role="img" aria-labelledby="title description">
-  <title id="title">Helm logo concepts</title>
+  <title id="title">Wheelhouse logo concepts</title>
   <desc id="description">Seven icon concepts on charcoal tiles. The four newest sketches are on the top row, and the original logo and two earlier alternatives are below.</desc>
   <defs>
     <linearGradient id="tile" x2=".85" y2="1">
@@ -24,7 +24,7 @@
   </defs>
 
   <rect width="1000" height="630" fill="#141517"/>
-  <text class="heading" x="53" y="67">Helm logo concepts</text>
+  <text class="heading" x="53" y="67">Wheelhouse logo concepts</text>
 
   <g transform="translate(53 105)">
     <use xlink:href="#base"/>
@@ -99,7 +99,7 @@
               stroke="#eee9ff" stroke-width="20"/>
       </g>
     </svg>
-    <text class="name" x="89" y="204">Helm Prompt</text>
+    <text class="name" x="89" y="204">Wheelhouse Prompt</text>
     <text class="caption" x="89" y="226">The original ship’s wheel</text>
   </g>
 

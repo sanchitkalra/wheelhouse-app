@@ -1,6 +1,7 @@
 .build/
-Helm.xcodeproj/
+Wheelhouse.xcodeproj/
 artifacts/
 .DS_Store
 *.xcuserstate
 .swiftpm/
+sessions/

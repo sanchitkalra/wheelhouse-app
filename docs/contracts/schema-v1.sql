@@ -1,4 +1,4 @@
--- Helm schema v1 (approved by the user, M2). Forward-only migrations; unix seconds UTC.
+-- Wheelhouse schema v1 (approved by the user, M2). Forward-only migrations; unix seconds UTC.
 CREATE TABLE repos (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL);
 

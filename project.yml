@@ -1,26 +1,26 @@
-name: Helm
+name: Wheelhouse
 options: { deploymentTarget: { macOS: "14.0" }, createIntermediateGroups: true }
 settings: { base: { SWIFT_VERSION: "6.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: NO } }
 packages:
-  HelmCore:     { path: Packages/HelmCore }
-  HelmIPC:      { path: Packages/HelmIPC }
-  HelmAgents:   { path: Packages/HelmAgents }
-  HelmTerminal: { path: Packages/HelmTerminal }
-  HelmUI:       { path: Packages/HelmUI }
-  HelmReader:   { path: Packages/HelmReader }
-  HelmShell:    { path: Packages/HelmShell }
+  WheelhouseCore:     { path: Packages/WheelhouseCore }
+  WheelhouseIPC:      { path: Packages/WheelhouseIPC }
+  WheelhouseAgents:   { path: Packages/WheelhouseAgents }
+  WheelhouseTerminal: { path: Packages/WheelhouseTerminal }
+  WheelhouseUI:       { path: Packages/WheelhouseUI }
+  WheelhouseReader:   { path: Packages/WheelhouseReader }
+  WheelhouseShell:    { path: Packages/WheelhouseShell }
 targets:
-  Helm:
+  Wheelhouse:
     type: application
     platform: macOS
-    sources: [Apps/Helm]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.helm.Helm, ENABLE_USER_SCRIPT_SANDBOXING: NO, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    sources: [Apps/Wheelhouse]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.wheelhouse.Wheelhouse, ENABLE_USER_SCRIPT_SANDBOXING: NO, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
     postBuildScripts:
       - name: Embed helpers
         script: |
           mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
           # rm first: overwriting a signed binary in place leaves a stale cached signature and the kernel kills it at launch
-          for h in helmd helm-hook fake-agent; do
+          for h in wheelhoused wheelhouse-hook fake-agent; do
             rm -f "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
             cp "${BUILT_PRODUCTS_DIR}/$h" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
             codesign --force --sign - "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/$h"
@@ -28,36 +28,36 @@ targets:
         inputFiles: []
         outputFiles: []
     dependencies:
-      - { target: helmd, embed: false, link: false }
-      - { target: helm-hook, embed: false, link: false }
+      - { target: wheelhoused, embed: false, link: false }
+      - { target: wheelhouse-hook, embed: false, link: false }
       - { target: fake-agent, embed: false, link: false }
-      - { package: HelmCore }
-      - { package: HelmIPC }
-      - { package: HelmAgents }
-      - { package: HelmTerminal }
-      - { package: HelmUI }
-      - { package: HelmReader }
-      - { package: HelmShell }
-  helmd:
+      - { package: WheelhouseCore }
+      - { package: WheelhouseIPC }
+      - { package: WheelhouseAgents }
+      - { package: WheelhouseTerminal }
+      - { package: WheelhouseUI }
+      - { package: WheelhouseReader }
+      - { package: WheelhouseShell }
+  wheelhoused:
     type: tool
     platform: macOS
-    sources: [Apps/helmd]
-    dependencies: [{ package: HelmCore }, { package: HelmIPC }]
-  helm-hook:
+    sources: [Apps/wheelhoused]
+    dependencies: [{ package: WheelhouseCore }, { package: WheelhouseIPC }]
+  wheelhouse-hook:
     type: tool
     platform: macOS
-    sources: [Apps/helm-hook]
+    sources: [Apps/wheelhouse-hook]
   fake-agent:
     type: tool
     platform: macOS
     sources: [Tools/fake-agent]
-  HelmUITests:   # XCUITest: needs a GUI session + Accessibility permission for the runner; NOT part of `make test` (see `make test-ui`)
+  WheelhouseUITests:   # XCUITest: needs a GUI session + Accessibility permission for the runner; NOT part of `make test` (see `make test-ui`)
     type: bundle.ui-testing
     platform: macOS
     sources: [{ path: Tests/UI, optional: true }]
-    dependencies: [{ target: Helm }]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.helm.HelmUITests, GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: YES, CODE_SIGN_IDENTITY: "-" } }
+    dependencies: [{ target: Wheelhouse }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.wheelhouse.WheelhouseUITests, GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: YES, CODE_SIGN_IDENTITY: "-" } }
 schemes:
-  Helm:
-    build: { targets: { Helm: all, helmd: all, helm-hook: all, fake-agent: all } }
-    test: { targets: [HelmUITests] }
+  Wheelhouse:
+    build: { targets: { Wheelhouse: all, wheelhoused: all, wheelhouse-hook: all, fake-agent: all } }
+    test: { targets: [WheelhouseUITests] }

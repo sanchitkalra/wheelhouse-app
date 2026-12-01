@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Wheelhouse</title>
+  <desc id="description">A violet ship’s wheel opens around a terminal prompt on a charcoal tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#292733"/>
+      <stop offset="1" stop-color="#141517"/>
+    </linearGradient>
+    <radialGradient id="wash" cx=".42" cy=".22" r=".68">
+      <stop stop-color="#a593ff" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#a593ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#6c6386"/>
+      <stop offset="1" stop-color="#37383d"/>
+    </linearGradient>
+    <linearGradient id="wheel" x1="152" y1="116" x2="342" y2="401" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e3dcff"/>
+      <stop offset=".53" stop-color="#b8a7ff"/>
+      <stop offset="1" stop-color="#8c73f5"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="30" y="35" width="452" height="452" rx="105" fill="#0d0d10" fill-opacity=".34"/>
+  <rect x="28" y="26" width="456" height="456" rx="105" fill="url(#tile)"/>
+  <rect x="28" y="26" width="456" height="456" rx="105" fill="url(#wash)"/>
+  <rect x="29" y="27" width="454" height="454" rx="104" fill="none" stroke="url(#edge)" stroke-width="2"/>
+
+  <g transform="translate(-5 -2)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 330 169 A 113 113 0 1 0 330 343
+             M 330 169 L 358 145 M 330 343 L 358 367
+             M 258 143 V 106 M 178 176 L 152 150 M 145 256 H 108
+             M 178 336 L 152 362 M 258 369 V 406"
+          stroke="url(#wheel)" stroke-width="20"/>
+    <path d="M 244 220 L 280 256 L 244 292 M 310 292 H 354"
+          stroke="#eee9ff" stroke-width="20"/>
+  </g>
+</svg>

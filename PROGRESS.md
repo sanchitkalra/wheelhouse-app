@@ -9,26 +9,26 @@
 See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on the terminal (colors, scrollback, mouse, resize, paste) and a decision on the open items there.
 
 ## M2 Foundation — done (review blockers fixed)
-- HelmCore: models, GRDB store, schema v1 (approved SQL), sidebar snapshot. HelmUI: tokens (muted nudged for 4.5:1), components, snapshot helper. HelmShell: title bar, 3 panes, rail, status bar, persisted layout, shortcuts as menu key equivalents. Debug-only "Load sample data" (uses helm-debug.sqlite).
-- `make test` green (HelmCore 27, IPC 16, HelmUI 7, HelmShell 9, …); Debug + Release build; `make snapshots` → artifacts/snapshots, compared to frames 1 and 7 (docs/decisions/m2-polish.md).
+- WheelhouseCore: models, GRDB store, schema v1 (approved SQL), sidebar snapshot. WheelhouseUI: tokens (muted nudged for 4.5:1), components, snapshot helper. WheelhouseShell: title bar, 3 panes, rail, status bar, persisted layout, shortcuts as menu key equivalents. Debug-only "Load sample data" (uses wheelhouse-debug.sqlite).
+- `make test` green (WheelhouseCore 27, IPC 16, WheelhouseUI 7, WheelhouseShell 9, …); Debug + Release build; `make snapshots` → artifacts/snapshots, compared to frames 1 and 7 (docs/decisions/m2-polish.md).
 - Not verified by hand: window drag/traffic-light inset, clicking through Debug menu and shortcuts in the running app.
 
 ## M3 Live sessions — done (user-verified by hand over several rounds)
 - Sessions: ⌘T/`+` start Claude (or fake-agent) in the project cwd; tabs, ⌘\ split, ⌘J dock with shell tabs, Resume (`claude --resume`, fresh start when no transcript), Not-running placeholders after relaunch, ✕ on every tab.
-- Live state: bundled `helmd` (supervised, orphan-safe) + `helm-hook` → SQLite → sidebar/strip/status bar. `idle_prompt` no longer counts as "waiting". Titles follow the agent's own name (/rename) via a cached, off-main transcript poll.
+- Live state: bundled `wheelhoused` (supervised, orphan-safe) + `wheelhouse-hook` → SQLite → sidebar/strip/status bar. `idle_prompt` no longer counts as "waiting". Titles follow the agent's own name (/rename) via a cached, off-main transcript poll.
 - Shortcuts follow focus (first responder): dock focused → ⌘T new shell, ⌘1–9 shell n, ⌘W close shell, ⇧⌘T reopen shell; agent focused → agent equivalents. ⌘J moves focus into/out of the dock; ⌘` toggles agent/dock. Shift+Return = newline. All app shortcuts are menu key equivalents, so they beat a focused terminal.
 - Real-Claude acceptance (haiku, `-p`): 3 parallel sessions idle→working→done/waiting; non-allowlisted command never offers approve; allowlisted → approve → Claude runs it; timeout → native prompt (fail open).
-- Reviewed (reviewer pass) and fixed: main-thread transcript scan, hard-coded terminal colours (now from tokens, re-themed on appearance change), daemon never auto-approves unknown sessions, env strip by prefix, helmd quit deadline, a11y labels. Polish vs frame 2: docs/decisions/m3-polish.md.
+- Reviewed (reviewer pass) and fixed: main-thread transcript scan, hard-coded terminal colours (now from tokens, re-themed on appearance change), daemon never auto-approves unknown sessions, env strip by prefix, wheelhoused quit deadline, a11y labels. Polish vs frame 2: docs/decisions/m3-polish.md.
 - Beacon logo (Codex) installed as the app icon + in the hooks sheet. Out-of-scope-for-M3 but shipped.
 - Decisions: docs/decisions/m3-exit-codes.md, m3-helper-signing.md (ad-hoc re-sign of embedded helpers; NOT release signing — needs user OK).
 - Known gaps: no exit codes from Ghostty on macOS, no IME, status bar has no model/tokens/cost, dock tabs are shared across projects (fix in M4), no AppKit-level test of `performKeyEquivalent` with a real terminal (needs an XCUITest target, M5), light-mode terminal untested by eye.
-- Hooks: users install globally (~/.claude/settings.json) via the sheet; Helm never writes ~/.claude. Dev runs use HELM_CLAUDE_EXTRA_ARGS="--settings <file>".
+- Hooks: users install globally (~/.claude/settings.json) via the sheet; Wheelhouse never writes ~/.claude. Dev runs use WHEELHOUSE_CLAUDE_EXTRA_ARGS="--settings <file>".
 
 ## M4 Projects & git — accepted by user (2026-11-22)
-- HelmCore: `GitWorktree` (ProcessGitWorktree via /usr/bin/git, arg arrays, no --force, paths absolute + `--`), `ProjectService`, doc-link detection, optional `gh` PRs, store CRUD for projects/todos, snapshot changes (archived-only repos grouped, open todo counts). Schema unchanged.
+- WheelhouseCore: `GitWorktree` (ProcessGitWorktree via /usr/bin/git, arg arrays, no --force, paths absolute + `--`), `ProjectService`, doc-link detection, optional `gh` PRs, store CRUD for projects/todos, snapshot changes (archived-only repos grouped, open todo counts). Schema unchanged.
 - UI: project view (live/archived/health banners), new-project sheet (⌘N), archive/resume, Todos tab CRUD, per-project dock tabs, beacon in empty states.
 - New-session picker (⌘T / `+` / project header): detects installed agents (Claude Code, Codex, Pi); ⌥↩ or the red button starts in bypass-permissions mode (Claude `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`; Pi has none). Never default, never remembered; tab shows a shield. Codex/Pi are launch-only (no hooks → state stays idle).
-- Tests: HelmCore 172, HelmShell 119 (contract tests by test-engineer, temp repos only), snapshots project-live/archived/banner/todos/new-project-sheet. Reviewer pass fixed (worktree path injection, bypass marker lifecycle, archive ordering, stale async guards). Polish: docs/decisions/m4-polish.md.
+- Tests: WheelhouseCore 172, WheelhouseShell 119 (contract tests by test-engineer, temp repos only), snapshots project-live/archived/banner/todos/new-project-sheet. Reviewer pass fixed (worktree path injection, bypass marker lifecycle, archive ordering, stale async guards). Polish: docs/decisions/m4-polish.md.
 - Defaults taken for the contract's open questions (user not asked yet): worktree = sibling folder of the repo; archive keeps the worktree; delete-worktree only as a confirmed archived-only action; archive with running sessions asks first; PR list scoped to the project's head branch; summaries not generated.
 - Not verified by eye: sheets/popovers/hover/focus; `gh` stderr→reason mapping is a guess; real-repo create/archive/resume needs the manual checklist in docs/milestones/M4.md.
 
@@ -40,7 +40,7 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - Sessions: remove with confirmation; empty sessions (hooks proven by a `sessionStarted` event, exact default title, no `working` event) auto-discard on close — check+delete is one transaction; "Clear empty sessions…" never touches tabs shown this run. Reviewer-found data-loss risks fixed.
 - Todos: full text wraps, project chip (default selected project, changeable), "→ project". Archive: header button, sidebar right-click, ⌃⌘A, any live project; ArchiveView overlay (search, ↑↓/↩, resume). Picker: ⌘↩ = bypass. "Resume last" hidden when nothing to resume. Rename poll re-reads rows each tick.
 - App icon fixed (earlier set was blank: the padded wrapper used an external image ref); beacon shows in the Dock.
-- Tests: HelmCore 193, HelmShell 165, HelmAgents 31, HelmIPC 43, HelmUI 7.
+- Tests: WheelhouseCore 193, WheelhouseShell 165, WheelhouseAgents 31, WheelhouseIPC 43, WheelhouseUI 7.
 
 ## M4c — review round 2 (2026-11-22) — built, awaiting review
 - Destructive confirmations are token-styled ConfirmSheets (no more red-on-red system alerts; ↩ never confirms a destructive action). Debug ▸ Remove sample data (DEBUG only, sample ids only). Archive list lazy with per-repo cap.
@@ -49,22 +49,22 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 
 ## M5 Command bar & approvals — started 2026-11-22 (user: "Start with M5. I am good on M4 for now.")
 - Backlog noted by user (not in plan): onboarding flow (memory: onboarding-flow.md).
-- M5 built (2026-11-23): ⌘K command bar (fuzzy, Needs-you/Actions/Recent/Jump, todo mode, 0.35 s arming on ⌘↩ actions), approvals backend (rules in `approval_rules`, byte-exact Bash-only match, helmd reads rules per request, fail-open, revoked re-check, one decision per request, 0600 log with hashes, 30-day prune), inline approval bar (⌥⌘↩, top overlay, full command, review mode + "Always allow this exact command"), rules sheet, single `AppShortcut` registry (disabled menu items swallow their key, so shortcuts never leak to a focused terminal — verified with a standalone AppKit check).
+- M5 built (2026-11-23): ⌘K command bar (fuzzy, Needs-you/Actions/Recent/Jump, todo mode, 0.35 s arming on ⌘↩ actions), approvals backend (rules in `approval_rules`, byte-exact Bash-only match, wheelhoused reads rules per request, fail-open, revoked re-check, one decision per request, 0600 log with hashes, 30-day prune), inline approval bar (⌥⌘↩, top overlay, full command, review mode + "Always allow this exact command"), rules sheet, single `AppShortcut` registry (disabled menu items swallow their key, so shortcuts never leak to a focused terminal — verified with a standalone AppKit check).
 - Review round fixed: ⌘K→⌘↩ approving unseen, ⌥⌘↩ with the bar hidden, arming clock thread/re-arm on pane change, revoke race, same-connection approve, hookGone on failed send, hidden/Zs/default-ignorable chars, hook strict reply parsing, log perms/hashing.
-- Real Claude (haiku, -p) check: (a) allowlisted+approve → ran, (b) no answer → timeout fall-through, not run, (c) other command → no approval offered, (d) helmd down → not run. 
-- Tests: HelmCore 235, HelmIPC 99, HelmShell 410, HelmAgents 32, HelmUI 20. `make test` now has a 10-minute per-package timeout (a hung run once blocked for hours).
+- Real Claude (haiku, -p) check: (a) allowlisted+approve → ran, (b) no answer → timeout fall-through, not run, (c) other command → no approval offered, (d) wheelhoused down → not run. 
+- Tests: WheelhouseCore 235, WheelhouseIPC 99, WheelhouseShell 410, WheelhouseAgents 32, WheelhouseUI 20. `make test` now has a 10-minute per-package timeout (a hung run once blocked for hours).
 - NOT verified: XCUITest suite compiles but could not run (needs Accessibility approval for the runner in a GUI session); command-bar open <50 ms never measured in the live app; panel/NSPanel appearance, held-key repeat and beeps by eye.
 
-## Backlog (user requests, not in HELM_PLAN.md; see memory notes)
+## Backlog (user requests, not in WHEELHOUSE_PLAN.md; see memory notes)
 - Onboarding flow: suggest repos from Claude/Codex/Pi history; detect agents; install Claude hooks itself with consent (merge, backup, no copy/paste).
-- Import existing sessions (Claude ~987 transcripts, Codex ~35, Pi ~4 on this machine) as closed, resumable Helm sessions, with a preview.
+- Import existing sessions (Claude ~987 transcripts, Codex ~35, Pi ~4 on this machine) as closed, resumable Wheelhouse sessions, with a preview.
 - Project view: show other worktrees of the repo; PR list should follow the worktree's current branch and show "+N more"; fetch before creating a worktree and base on origin/<default>; "N behind origin/main" + "Update from main".
-- Rename the product Helm → Wheelhouse only after all milestones.
+- Rename the product Wheelhouse → Wheelhouse only after all milestones.
 - Throwaway sessions: quick sessions not under any project (recommended: a reserved non-git "Scratch" project, no schema change; promote to a real project later).
 - DONE 2026-11-23: drag and drop files/images/text onto terminal panes (shell-escaped paths pasted at the prompt, never a newline; images via temp PNG). Not yet: drop highlight, dropping a folder on the sidebar to start a project.
 
 - Diff reviewer with comments (user 2026-11-23): GitHub-style diff review of the PR(s) a session generated; inline comments go straight back to the agent as input to that session. Builds on the M6 reader's diff view. Open: post comments to GitHub too, or agent-only? how are they delivered (paste into the pane vs. queued)?
-- M6 decisions (user 2026-11-23): ⌘-click on a terminal path/URL opens it in the reader (Ghostty OPEN_URL; resolve relative to session cwd; `:line:col` scrolls); the reader auto-opens ONLY files the user opens, NOT agent edits (overrides HELM_PLAN auto-open; FSEvents still live-reloads open tabs and marks "editing"); images render inline.
+- M6 decisions (user 2026-11-23): ⌘-click on a terminal path/URL opens it in the reader (Ghostty OPEN_URL; resolve relative to session cwd; `:line:col` scrolls); the reader auto-opens ONLY files the user opens, NOT agent edits (overrides WHEELHOUSE_PLAN auto-open; FSEvents still live-reloads open tabs and marks "editing"); images render inline.
 - Diff reviewer decisions (user 2026-11-23): comments go to the agent ONLY (nothing posted to GitHub); queued and submitted as one batch on "Submit review".
 - Reader full mode (user 2026-11-23): reader can expand to a full-window tab (beyond the ~50% focus mode) for reading/reviewing; state (tabs, scroll, unsent comments) preserved across side/focus/full; ⇧⌘↩ cycles (key to confirm); diff reviewer defaults to full.
 - Extension system (user 2026-11-24, not in plan, after M6/M7): extensions third parties can build. First two: Postgres DB viewer (FK-jump navigation, ⌘[ ⌘], config-defined links) and an AWS extension (DynamoDB); the viewer emits typed external links the AWS extension resolves, brokered by the host. See memory db-viewer-extension.
@@ -72,7 +72,7 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 - M6 UI (user 2026-11-24): expand/collapse icon (diagonal double arrow) in reader header toggles full-window reading; label + tooltip with shortcut; glyph test.
 - Order change (user 2026-11-24): build throwaway sessions (M-T) BEFORE M6. M6 contract written, awaiting the user's answers to 10 open questions.
 - M6 started 2026-11-26 (user: "build M6 first"; throwaway sessions M-T moved after M6, contract mt.md ready). Open questions answered with the architect's recommended defaults (contract m6.md "Answers").
-- Codex (user 2026-11-25): Codex 0.171+ has its own in-terminal reader ("tui_workspace", on by default); plan: launch Helm-run Codex with `--disable tui_workspace` (verified flag exists; effect on the viewer untested; also removes side chats/sidebar) - awaiting user OK. Codex has hooks (hooks.json, PermissionRequest, trust via /hooks) for a later milestone.
+- Codex (user 2026-11-25): Codex 0.171+ has its own in-terminal reader ("tui_workspace", on by default); plan: launch Wheelhouse-run Codex with `--disable tui_workspace` (verified flag exists; effect on the viewer untested; also removes side chats/sidebar) - awaiting user OK. Codex has hooks (hooks.json, PermissionRequest, trust via /hooks) for a later milestone.
 - M6 usable build (2026-11-26, committed 7f1e146, all packages green, Debug build OK). NOT done, deferred until usage allows (user: "usable version now, fixes later"):
   1. Reviewer pass over the M6 diff (agent was stopped; blockers/should-fix unknown). Contract R1-R11, no-network layers, GitDiffProvider safety, key leakage, focus in full mode, a11y labels, vendor.lock check, `make lint`.
   2. `make snapshots` + ui-polisher comparison to design/1-main.png and 6-focus.png.
@@ -80,7 +80,7 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
   4. Perf numbers (500-line markdown <100 ms, edit-to-screen <300 ms) not measured live.
   5. Ghostty detection on REAL Claude/Codex output (hard-wrapped paths and bare names like PLAN.md are NOT detected in synthetic tests); rejoin fallback (contract 2.4.2) unbuilt, needs user approval.
   6. Codex `--disable tui_workspace` launch flag: awaiting user OK.
-  7. Prod install (/Applications) not done; the Debug app is at .build/xcode/Build/Products/Debug/Helm.app.
+  7. Prod install (/Applications) not done; the Debug app is at .build/xcode/Build/Products/Debug/Wheelhouse.app.
   8. Docs: HANDOFF.md not yet updated for M6. Throwaway sessions (M-T) is next after M6 (contract mt.md, 9 open questions).
 - M6 bugs from the user's first live test (2026-11-26, installed Release build): (1+2) expand/full mode must be a proper TAB in the centre tab strip next to Project/session tabs (sidebar and session tabs stay), not an overlay taking over the screen (changes contract R6-R9; the overlay/focus/approve-inert machinery may go); (3) Source -> Preview loses the 600 px measure (reader.js `show` overwrote --measure with 'none' when the message had no measure; edit drafted, untested); (4) closing the last reader tab must hide the pane (ReaderModel.onEmpty + ShellModel hook drafted, untested). (5) Claude Code captures the mouse, so cmd-click on a path works in the dock shell but not in the Claude pane: needs a bypass (try Shift+cmd) or another approach.
 - Follow-up in progress: added regression tests for bugs 3 and 4 and fixed the draft on-empty test compilation. The shell regression passes; the WebKit regression could not exercise WebKit in the restricted environment. The centre-tab change remains unimplemented. Full verification is blocked by sandbox restrictions affecting WebKit, file events, loopback networking and Xcode caches.

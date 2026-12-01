@@ -1,10 +1,10 @@
-# HelmUI public API (M2)
+# WheelhouseUI public API (M2)
 
-`import HelmUI` (depends on HelmCore). Apply `.helmTheme()` ONCE at each root view/window content: it injects `Theme` for the current `colorScheme` (system by default) and the default UI font. Components read `@Environment(\.helmTheme)`; never hard-code colours/fonts, use `Theme`/`Fonts`/`Metrics`.
+`import WheelhouseUI` (depends on WheelhouseCore). Apply `.wheelhouseTheme()` ONCE at each root view/window content: it injects `Theme` for the current `colorScheme` (system by default) and the default UI font. Components read `@Environment(\.wheelhouseTheme)`; never hard-code colours/fonts, use `Theme`/`Fonts`/`Metrics`.
 All components are pure values-in/closures-out; `now` is unix seconds passed by the caller (relative times are computed in `RelativeAge`).
 
 ## Tokens (Tokens.swift, mirrored in design/tokens.json and verified by a test)
-- `Tok` (`.color`, `.hex`, `.contrast(on:)`), `Theme.dark/.light/.of(scheme)`; fields: chrome bg terminal reader panel hover selected border borderStrong text secondary muted muted2 accent accentFg accentBg accentLine working error. `@Environment(\.helmTheme)`.
+- `Tok` (`.color`, `.hex`, `.contrast(on:)`), `Theme.dark/.light/.of(scheme)`; fields: chrome bg terminal reader panel hover selected border borderStrong text secondary muted muted2 accent accentFg accentBg accentLine working error. `@Environment(\.wheelhouseTheme)`.
 - `Metrics`: sidebar 260, rail 48, titleBar 38, statusBar 24, row 26, tabs 34, reader 380, paneLabel 26, radiusWindow/Panel/Button/Chip, hairline, motion.
 - `Fonts.ui/.uiMedium/.uiSmall`, `Fonts.mono`, `.monoSmall`, `Fonts.mono(size, medium:)`; `Fonts.monoAvailable` (bundled JetBrains Mono OFL registered at first use; else system monospaced).
 - Accent is reserved for "needs you" (`SessionState.waiting` glyph, strip, count in rows). Primary buttons should be neutral (`text` on `bg`).
@@ -36,11 +36,11 @@ Rows are `Button`s with hover/pressed/selected backgrounds (no layout change). T
 
 ## Snapshots
 ```swift
-@MainActor HelmSnapshot.render<V: View>(_ view: V, size: CGSize, scheme: ColorScheme) throws -> Data   // PNG, 2x, themed chrome bg, motion frozen
-HelmSnapshot.outputDirectory() -> URL    // $HELM_SNAPSHOT_DIR or <repo>/artifacts/snapshots
+@MainActor WheelhouseSnapshot.render<V: View>(_ view: V, size: CGSize, scheme: ColorScheme) throws -> Data   // PNG, 2x, themed chrome bg, motion frozen
+WheelhouseSnapshot.outputDirectory() -> URL    // $WHEELHOUSE_SNAPSHOT_DIR or <repo>/artifacts/snapshots
 ComponentSheet(now:) ; ComponentSheet.size
 ```
-`swift test` in Packages/HelmUI writes `components-dark.png` / `components-light.png`.
+`swift test` in Packages/WheelhouseUI writes `components-dark.png` / `components-light.png`.
 
 ## Deviations from the canvas (contrast >= 4.5:1 for text on chrome/bg/panel/hover/selected)
 Dark `muted` #8f9299 -> #969aa1 (4.41 on selected); light `muted` #686b72 -> #62656c (4.17 on selected). `muted2` is decorative only (not for text). `working`/`error` are glyph-only colours (>= 3:1 checked, not used for small text).
