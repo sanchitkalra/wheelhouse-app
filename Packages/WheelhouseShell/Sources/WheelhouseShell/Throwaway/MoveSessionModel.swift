@@ -10,7 +10,7 @@ struct MoveSessionModel: Equatable {
 
     init(request: MoveSessionRequest, snapshot: SidebarSnapshot) {
         self.request = request
-        let group = snapshot.groups.first { $0.repo.path == request.repoPath || $0.repo.name == request.repoName }
+        let group = snapshot.groups.first { $0.repo.path == request.repoPath }
         targets = (group?.live ?? []).filter { !$0.project.isThrowaway && $0.project.status == .live }.map { Target(id: $0.project.id, name: $0.project.name) }
     }
     var emptyText: String { "No other live projects in \(request.repoName). Create one with New project ⌘N." }

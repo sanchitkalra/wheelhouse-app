@@ -190,7 +190,8 @@ public final class ShellModel {
     public func apply(_ s: SidebarSnapshot, now: Int = Int(Date().timeIntervalSince1970)) {
         snapshot = s; self.now = now
         defer { rebuildOverview(); refreshPermissionRequests() }
-        if selectedProject == nil { selectedProjectID = s.firstSelectableProjectID }
+        // a throwaway row is never deleted, so a snapshot without it is stale (taken before ensureThrowaway committed): keep the selection
+        if selectedProject == nil, !(selectedProjectID.map { Throwaway.isThrowaway(projectID: $0) } ?? false) { selectedProjectID = s.firstSelectableProjectID }
     }
 
     // MARK: stubs (real behaviour: M5 / later)

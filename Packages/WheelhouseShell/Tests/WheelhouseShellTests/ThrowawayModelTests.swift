@@ -237,6 +237,14 @@ import WheelhouseAgents
         e.model.movePicker = nil
         #expect(!e.model.modalOpen)
     }
+
+    @Test func staleSnapshotWithoutTheThrowawayKeepsTheSelection() throws {
+        let e = try ShellEnv()
+        let stale = e.model.snapshot                     // taken before the throwaway row existed
+        try e.makeThrowaway(); e.model.select(projectID: twID)
+        e.model.apply(stale)
+        #expect(e.model.selectedProjectID == twID, "a throwaway row is never deleted, so a snapshot without it is stale")
+    }
 }
 
 final class CountingPRSource: PullRequestSource, @unchecked Sendable {
@@ -244,4 +252,5 @@ final class CountingPRSource: PullRequestSource, @unchecked Sendable {
     var calls: Int { lock.lock(); defer { lock.unlock() }; return n }
     func hit() { lock.lock(); n += 1; lock.unlock() }
     func pullRequests(repoPath: String, branch: String) async -> PullRequestResult { hit(); return .list([]) }
+
 }

@@ -29,7 +29,7 @@ extension ShellModel {
                 refresh()
                 select(projectID: p.id)
                 // not startSession: its unsafe-checkout gate reads the previous project's inspection; this one is read-only anyway
-                guard let m = manager, let id = m.newSession(projectId: p.id, agent: agent, mode: mode) else { return }
+                guard let m = manager, let id = m.newSession(projectId: p.id, agent: agent, mode: mode) else { projectError = "Couldn't start the session."; return }
                 syncTabs()
                 select(tab: .session(id))
             } catch { projectError = Self.message(error) }
