@@ -45,3 +45,7 @@ Session-id hijack by child claude processes (rename tracking), finished sessions
 1. Ask the user for M5 feedback (command bar, approval bar, rules sheet) and fix.
 2. Then confirm what they want next: M6 Reader, or onboarding/import first.
 3. Keep PROGRESS.md and this file current; update memory notes as decisions change.
+
+
+## Update 2026-12-10
+- User decided: reader full mode as a centre tab is deferred, keep the M6 overlay as built (see PROGRESS.md, contracts/m6.md). M-T throwaway sessions is in progress (contracts/mt.md, answers appended). Prod app and hooks were migrated from Helm to Wheelhouse paths today.

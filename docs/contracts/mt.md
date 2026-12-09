@@ -267,3 +267,7 @@ Lead-only: `Package.swift` files, `project.yml`, `Makefile`, `CLAUDE.md`, `WHEEL
 7. **Remove session** inside Scratch leaves its folder (listed as an orphan in Clear scratch). Alternative: also offer to delete the folder in that confirm. Recommended: leave.
 8. **Scratch always visible** in the sidebar, even with no sessions. Recommended: yes.
 9. **Todos never link to Scratch** (no project context to run them in). Recommended: yes.
+
+
+## Answers (2026-12-10, user: "implement throwaway sessions now"; architect defaults taken)
+1. ⇧⌘N yes. 2. Verify the trust prompt with a real session after build; accept it. 3. Card only. 4. No age-out. 5. Accepted. 6. Dock cwd = scratch root. 7. Remove leaves the folder. 8. Scratch always visible. 9. Todos never link to Scratch.
