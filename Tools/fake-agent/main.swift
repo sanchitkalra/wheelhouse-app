@@ -1,6 +1,6 @@
 // fake-agent <script.jsonl> [--hook <path>]   (WHEELHOUSE_HOOK env also works; default: wheelhouse-hook next to this binary)
 // Script lines: {"after_ms":200,"emit":"UserPromptSubmit"} {"emit":"PermissionRequest","tool":"Bash","command":"..."}
-//               {"print":"text"} {"exit":1} {"hold":true}  (hold = stay alive until killed, like an idle interactive agent)
+//               {"print":"text"} {"pwd":true} (prints PWD=<cwd>, marker file `cwd`) {"exit":1} {"hold":true}  (hold = stay alive until killed, like an idle interactive agent)
 // WHEELHOUSE_FAKE_MARKER_DIR=<dir> (UI tests, m5.md 4.3): stdin goes raw if it is a tty, every byte received is appended to
 //   <dir>/stdin.log, and when a PermissionRequest resolves a marker file `allowed` or `native` is written there.
 import Foundation
@@ -75,6 +75,7 @@ for raw in text.split(separator: "\n") where !raw.trimmingCharacters(in: .whites
     guard let step = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
     if let ms = step["after_ms"] as? Int { usleep(UInt32(ms) * 1000) }
     if let s = step["print"] as? String { print(s) }
+    if step["pwd"] as? Bool == true { print("PWD=\(cwd)"); fflush(stdout); marker("cwd", cwd) }   // M-T: tests assert where the session runs
     if step["hold"] as? Bool == true { while true { sleep(3600) } }
     if let code = step["exit"] as? Int {
         _ = emit("SessionEnd", ["reason": code == 0 ? "other" : "error"])

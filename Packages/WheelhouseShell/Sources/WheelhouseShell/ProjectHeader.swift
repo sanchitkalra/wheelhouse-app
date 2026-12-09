@@ -9,6 +9,7 @@ struct ProjectHeader: View {
     @State private var draft = ""
     @FocusState private var renameFocus: Bool
     private var o: ProjectOverview { data.overview }
+    private var throwaway: ThrowawayHeaderModel? { o.project.isThrowaway ? ThrowawayHeaderModel(repo: o.repo, inspection: data.inspection) : nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -16,7 +17,7 @@ struct ProjectHeader: View {
                 HStack(spacing: 8) {
                     Image(systemName: "folder").font(Fonts.icon(11)).foregroundStyle(t.muted.color)
                     Text(o.repo.name).font(Fonts.ui).foregroundStyle(t.muted.color)
-                    StatusBadge(data.isArchived ? "Archived" : "Live", dashed: data.isArchived)
+                    StatusBadge(throwaway?.badge ?? (data.isArchived ? "Archived" : "Live"), dashed: data.isArchived)
                 }
                 .accessibilityElement(children: .combine)
                 titleRow
@@ -48,16 +49,19 @@ struct ProjectHeader: View {
 
     private var meta: some View {
         HStack(spacing: 16) {
-            if let b = o.project.branch {
+            if let th = throwaway {
+                Text(th.checkout).font(Fonts.mono(11.5)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.middle)
+            }
+            if let b = throwaway != nil ? throwaway?.branch : o.project.branch {
                 HStack(spacing: 6) { Image(systemName: "arrow.triangle.branch").font(Fonts.icon(10)); Text(b).font(Fonts.mono(11.5)) }
                     .foregroundStyle(t.secondary.color).accessibilityElement(children: .combine).accessibilityLabel("Branch \(b)")
             }
-            if let w = o.project.worktreePath {
+            if throwaway == nil, let w = o.project.worktreePath {
                 Text("worktree \(ProjectFormat.tilde(w))").font(Fonts.mono(11.5)).foregroundStyle(t.muted.color).lineLimit(1).truncationMode(.middle)
             }
             Text("Created \(ProjectFormat.date(o.project.createdAt, "MMM d", calendar: data.calendar))").font(Fonts.uiSmall).foregroundStyle(t.muted.color)
             Text("\(o.sessionCount) session\(o.sessionCount == 1 ? "" : "s")").font(Fonts.uiSmall).foregroundStyle(t.muted.color)
-            ForEach(data.inspection?.docs ?? []) { d in
+            ForEach(throwaway != nil ? [] : (data.inspection?.docs ?? [])) { d in
                 Button { actions.onOpenDoc(d) } label: {
                     HStack(spacing: 5) { Image(systemName: "doc").font(Fonts.icon(10)); Text(d.label).underline() }
                         .font(Fonts.uiSmall).foregroundStyle(t.secondary.color)
@@ -81,8 +85,10 @@ struct ProjectHeader: View {
                         .buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(blocked)
                         .help(hint ?? "Resume last session  ↩").accessibilityLabel("Resume last")
                 }
-                Button(action: actions.onArchive) { WheelhouseButtonLabel("Archive", systemImage: "archivebox", hint: "⌃⌘A") }
-                    .buttonStyle(.plain).help("Archive project  ⌃⌘A").accessibilityLabel("Archive project")
+                if throwaway == nil {   // the main checkout is never archived
+                    Button(action: actions.onArchive) { WheelhouseButtonLabel("Archive", systemImage: "archivebox", hint: "⌃⌘A") }
+                        .buttonStyle(.plain).help("Archive project  ⌃⌘A").accessibilityLabel("Archive project")
+                }
             }
         }
     }

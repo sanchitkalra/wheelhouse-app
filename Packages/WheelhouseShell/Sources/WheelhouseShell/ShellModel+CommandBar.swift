@@ -62,6 +62,7 @@ extension ShellModel {
                 names[r.id] = r.project.name
                 live.append(IndexedProject(id: r.id, name: r.project.name, repoName: g.repo.name, repoPath: g.repo.path, state: r.state,
                                            needsCount: r.needsCount, lastActiveAt: r.project.lastActiveAt))
+                live[live.count - 1].isThrowaway = r.project.isThrowaway
             }
         }
         // open sessions are always fresh (in memory); closed ones come from the cache, minus anything the manager tracks

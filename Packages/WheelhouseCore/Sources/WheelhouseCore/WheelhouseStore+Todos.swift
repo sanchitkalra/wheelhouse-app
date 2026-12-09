@@ -7,7 +7,7 @@ extension WheelhouseStore {
                         id: String = UUID().uuidString, now: Int) throws -> Todo {
         let t = Self.cleanTodoText(text)
         guard !t.isEmpty else { throw StoreError.emptyText }
-        let todo = Todo(id: id, repoId: repoId, projectId: projectId, text: t, source: source, createdAt: now)
+        let todo = Todo(id: id, repoId: repoId, projectId: Self.noThrowaway(projectId), text: t, source: source, createdAt: now)
         try insert(todo)
         return todo
     }
@@ -19,7 +19,7 @@ extension WheelhouseStore {
     public func updateTodo(id: String, text: String, repoId: String?, projectId: String?) throws {
         let t = Self.cleanTodoText(text)
         guard !t.isEmpty else { throw StoreError.emptyText }
-        try update("UPDATE todos SET text = ?, repo_id = ?, project_id = ? WHERE id = ?", [t, repoId, projectId, id], missing: id)
+        try update("UPDATE todos SET text = ?, repo_id = ?, project_id = ? WHERE id = ?", [t, repoId, Self.noThrowaway(projectId), id], missing: id)
     }
 
     public func deleteTodo(id: String) throws {
@@ -37,6 +37,11 @@ extension WheelhouseStore {
         let done = try Todo.filter(Column("project_id") == projectId && Column("done_at") != nil)
             .order(Column("done_at").desc, Column("id")).limit(20).fetchAll(db)
         return open + done
+    }
+
+    /// T8: a todo never links to a throwaway (stored as NULL).
+    static func noThrowaway(_ projectId: String?) -> String? {
+        projectId.flatMap { Throwaway.isThrowaway(projectID: $0) ? nil : $0 }
     }
 
     private static func cleanTodoText(_ s: String) -> String {

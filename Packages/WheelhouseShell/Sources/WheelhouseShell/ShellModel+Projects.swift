@@ -40,6 +40,7 @@ extension ShellModel {
         inspectionTask?.cancel()
         guard let svc = projectService, let shown = shownProject else { return }
         let id = shown.project.id, repo = shown.repo.path, branch = shown.project.branch
+        if shown.project.isThrowaway { loadThrowawayCheckout(repoID: shown.repo.id) }   // picker chip data: selection and app activation
         let git = git, source = pullRequestSource
         inspectionTask = Task { [weak self] in
             let insp = try? await svc.inspect(projectId: id)
@@ -141,6 +142,11 @@ extension ShellModel {
         case ProjectError.savedFailed(let p): "The worktree was created at \(p) but the project couldn't be saved. Delete the folder or try again."
         case StoreError.duplicateRepoPath: "Another repository already uses that folder."
         case ProjectError.mustBeArchived: "Archive the project first."
+        case ProjectError.reserved: "The main checkout can't be archived, renamed or removed from Wheelhouse."
+        case ProjectError.notMainCheckout(let p): "\(p) is a linked worktree, not the repository's main checkout."
+        case MoveSessionError.notInThrowaway, MoveSessionError.notTopLevel: "Only a top-level throwaway session can be moved."
+        case MoveSessionError.wrongRepo: "Pick a project in the same repository."
+        case MoveSessionError.targetNotLive, MoveSessionError.targetIsThrowaway: "Pick a live project."
         default: e.localizedDescription
         }
     }

@@ -41,6 +41,7 @@ extension WheelhouseStore {
     }
 
     public func renameProject(id: String, name: String) throws {
+        if Throwaway.isThrowaway(projectID: id) { throw ProjectError.reserved }
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { throw StoreError.emptyName }
         try update("UPDATE projects SET name = ? WHERE id = ?", [n, id], missing: id)
@@ -48,6 +49,7 @@ extension WheelhouseStore {
 
     /// One transaction: archived + open sessions ended (idle). last_active_at unchanged.
     public func archiveProject(id: String, now: Int) throws {
+        if Throwaway.isThrowaway(projectID: id) { throw ProjectError.reserved }
         try db.write { db in
             try db.execute(sql: "UPDATE projects SET status = 'archived' WHERE id = ?", arguments: [id])
             if db.changesCount == 0 { throw StoreError.notFound(id) }
@@ -62,7 +64,7 @@ extension WheelhouseStore {
 
     public func archivedProjects(repoId: String?) throws -> [Project] {
         try db.read { db in
-            var q = Project.filter(Column("status") == ProjectStatus.archived.rawValue)
+            var q = Project.filter(Column("status") == ProjectStatus.archived.rawValue).filter(sql: "substr(id,1,10) <> 'throwaway:'")
             if let repoId { q = q.filter(Column("repo_id") == repoId) }
             return try q.order(Column("last_active_at").desc, Column("id")).fetchAll(db)
         }

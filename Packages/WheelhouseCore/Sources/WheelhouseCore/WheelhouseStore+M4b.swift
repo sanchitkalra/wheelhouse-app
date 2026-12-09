@@ -28,7 +28,7 @@ extension WheelhouseStore {
     public func descendantSessionIds(of id: String) throws -> [String] {
         try db.read { try Self.descendants($0, id) }
     }
-    private static func descendants(_ db: Database, _ id: String) throws -> [String] {
+    static func descendants(_ db: Database, _ id: String) throws -> [String] {
         try String.fetchAll(db, sql: """
             WITH RECURSIVE t(id) AS (SELECT id FROM sessions WHERE id = ?
               UNION SELECT s.id FROM sessions s JOIN t ON s.parent_session_id = t.id) SELECT id FROM t
@@ -75,7 +75,7 @@ extension WheelhouseStore {
 
     /// Re-link; unlinking keeps repo_id, linking sets repo_id to the project's repo.
     public func setTodoProject(id: String, projectId: String?) throws {
-        if let projectId {
+        if let projectId = Self.noThrowaway(projectId) {
             try update("UPDATE todos SET project_id = ?, repo_id = (SELECT repo_id FROM projects WHERE id = ?) WHERE id = ?",
                        [projectId, projectId, id], missing: id)
         } else {
@@ -89,7 +89,7 @@ extension WheelhouseStore {
             try Row.fetchAll(db, sql: """
                 SELECT p.id, p.repo_id, r.name AS repo_name, p.name, p.branch, p.last_active_at,
                        (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id) AS n
-                FROM projects p JOIN repos r ON r.id = p.repo_id WHERE p.status = 'archived'
+                FROM projects p JOIN repos r ON r.id = p.repo_id WHERE p.status = 'archived' AND substr(p.id,1,10) <> 'throwaway:'
                 ORDER BY p.last_active_at DESC, p.id
                 """).map { ArchivedRow(id: $0["id"], repoId: $0["repo_id"], repoName: $0["repo_name"], name: $0["name"], branch: $0["branch"],
                                        lastActiveAt: $0["last_active_at"], sessionCount: $0["n"]) }

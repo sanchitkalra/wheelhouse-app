@@ -26,6 +26,9 @@ public final class ProjectService: Sendable {
     public func createProject(_ r: NewProjectRequest) async throws -> Project {
         let name = r.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.count) else { throw StoreError.emptyName }
+        // T11: never target the main checkout.
+        // (No git call here: the git layer also refuses the canonical main root, covering a repoPath that is a linked worktree.)
+        if ProcessGitWorktree.realpath(r.worktreePath) == ProcessGitWorktree.realpath(r.repoPath) { throw ProjectError.reserved }
         let info = try await git.createWorktree(WorktreeRequest(repoPath: r.repoPath, branch: r.branch, worktreePath: r.worktreePath, baseBranch: r.baseBranch))
         // ponytail: worktree exists from here on; never delete it on a store failure.
         let repoInfo = try? await git.inspectRepo(at: r.repoPath)
@@ -39,11 +42,13 @@ public final class ProjectService: Sendable {
 
     /// Keeps worktree and branch on disk; ends open sessions. Caller closes terminals first.
     public func archive(projectId: String) throws {
+        try refuseThrowaway(projectId)
         guard try store.project(id: projectId) != nil else { throw ProjectError.notFound(projectId) }
         try store.archiveProject(id: projectId, now: now())
     }
 
     public func resume(projectId: String) async throws -> ProjectInspection {
+        try refuseThrowaway(projectId)
         guard try store.project(id: projectId) != nil else { throw ProjectError.notFound(projectId) }
         try store.unarchiveProject(id: projectId, now: now())
         return try await inspect(projectId: projectId)
@@ -51,6 +56,7 @@ public final class ProjectService: Sendable {
 
     public func inspect(projectId: String) async throws -> ProjectInspection {
         let (p, repo) = try load(projectId)
+        if p.isThrowaway { return ProjectInspection(status: await mainCheckoutStatus(repoId: repo.id), docs: []) }
         let status = await git.status(repoPath: repo.path, branch: p.branch, worktreePath: p.worktreePath)
         let docs = ProjectDocs.detect(worktreeRoot: p.worktreePath ?? repo.path, slug: WorktreeNaming.slug(p.name),
                                       branch: p.branch, planPath: p.planPath)
@@ -58,6 +64,7 @@ public final class ProjectService: Sendable {
     }
 
     public func recreateWorktree(projectId: String) async throws -> ProjectInspection {
+        try refuseThrowaway(projectId)
         let (p, repo) = try load(projectId)
         guard let branch = p.branch, let path = p.worktreePath else { throw ProjectError.notFound(projectId) }
         switch await git.status(repoPath: repo.path, branch: branch, worktreePath: path).health {
@@ -78,11 +85,14 @@ public final class ProjectService: Sendable {
 
     /// Explicit user action, archived projects only; leaves worktree_path/branch columns intact.
     public func removeWorktree(projectId: String, deleteBranch: Bool) async throws {
+        try refuseThrowaway(projectId)
         let (p, repo) = try load(projectId)
         guard p.status == .archived else { throw ProjectError.mustBeArchived }
         guard let path = p.worktreePath else { throw ProjectError.notFound(projectId) }
         try await git.removeWorktree(repoPath: repo.path, worktreePath: path, deleteBranch: deleteBranch)
     }
+
+    private func refuseThrowaway(_ id: String) throws { if Throwaway.isThrowaway(projectID: id) { throw ProjectError.reserved } }
 
     private func load(_ id: String) throws -> (Project, Repo) {
         guard let p = try store.project(id: id), let r = try store.repo(id: p.repoId) else { throw ProjectError.notFound(id) }

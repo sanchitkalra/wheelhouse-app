@@ -8,6 +8,7 @@ import WheelhouseUI
 struct AgentPickerSheet: View {
     @Environment(\.wheelhouseTheme) private var t
     let agents: [PickerAgent], looking: Bool, project: String?
+    var throwawayNote: ThrowawayNote? = nil   // M-T: picker target is the repo's main checkout; informational, never blocks Start
     var firstPrompt: String? = nil   // "Run todo": shown as a one-line note; the session gets it as its first prompt
     let onChoose: (AgentID, Bool) -> Void, onCancel: () -> Void
     @State private var sel = 0
@@ -17,10 +18,11 @@ struct AgentPickerSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 BeaconMark(size: 22)
-                Text("New session").font(Fonts.uiMedium).foregroundStyle(t.text.color)
+                Text(throwawayNote == nil ? "New session" : "New throwaway session").font(Fonts.uiMedium).foregroundStyle(t.text.color)
                 if let project { Text(project).font(Fonts.ui).foregroundStyle(t.muted.color).lineLimit(1) }
             }.padding(.horizontal, 16).padding(.vertical, 12)
             Rectangle().fill(t.border.color).frame(height: Metrics.hairline)
+            if let throwawayNote { ThrowawayChipRow(note: throwawayNote).padding(.horizontal, 16).padding(.top, 8) }
             if let firstPrompt {
                 Text("First prompt: \(firstPrompt.split(whereSeparator: \.isWhitespace).joined(separator: " "))").font(Fonts.uiSmall).foregroundStyle(t.secondary.color)
                     .lineLimit(1).truncationMode(.tail).padding(.horizontal, 16).padding(.top, 8).accessibilityLabel("First prompt: \(firstPrompt)")

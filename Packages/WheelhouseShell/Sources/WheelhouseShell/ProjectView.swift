@@ -12,15 +12,22 @@ struct ProjectView: View {
         guard !data.isArchived, let h = data.inspection?.status.health else { return nil }
         return ProjectFormat.banner(h, project: data.overview.project, repo: data.overview.repo, defaultBranch: data.defaultBranch)
     }
+    private var isThrowaway: Bool { data.overview.project.isThrowaway }
     var body: some View {
         VStack(spacing: 0) {
             ProjectHeader(data: data, actions: actions, blocked: banner != nil)
+            if isThrowaway && !data.isArchived {
+                ThrowawayChipRow(note: ThrowawayNote(path: data.overview.repo.path, status: data.inspection?.status))
+                    .padding(.horizontal, 32).padding(.bottom, 12)
+            }
             if let banner { ProjectBanner(banner: banner, error: data.error, actions: actions) }
             Rectangle().fill(t.border.color).frame(height: Metrics.hairline)
             HStack(spacing: 0) {
                 scrolling { ProjectTimeline(data: data, actions: actions, blocked: banner != nil) }
-                Rectangle().fill(t.border.color).frame(width: Metrics.hairline)
-                scrolling { ProjectSideColumn(data: data, actions: actions) }.frame(width: 320)
+                if !isThrowaway {   // no Todos, no PRs for the main checkout
+                    Rectangle().fill(t.border.color).frame(width: Metrics.hairline)
+                    scrolling { ProjectSideColumn(data: data, actions: actions) }.frame(width: 320)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(t.terminal.color)

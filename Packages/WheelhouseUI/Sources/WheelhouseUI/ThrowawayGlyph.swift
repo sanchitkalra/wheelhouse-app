@@ -11,14 +11,14 @@ public enum ThrowawayGlyph: CaseIterable, Sendable {
         case .move: "arrow.right.square"
         }
     }
-    public var label: String {   // TODO(C): final copy
+    public var label: String {
         switch self {
         case .row: "Throwaway"
         case .warning: "Warning"
         case .move: "Move to project"
         }
     }
-    public var help: String {    // TODO(C): final copy
+    public var help: String { 
         switch self {
         case .row: "Throwaway session in the main checkout"
         case .warning: "Uncommitted changes in the main checkout"

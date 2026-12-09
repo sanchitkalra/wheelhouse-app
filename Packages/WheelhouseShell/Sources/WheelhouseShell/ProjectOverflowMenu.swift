@@ -9,14 +9,16 @@ struct ProjectOverflowMenu: View {
     @State private var open = false
     @State private var confirmDelete = false
     @State private var clearCount: Int?   // non-nil = the "Clear empty sessions" confirmation is showing
-    private var canDelete: Bool { data.isArchived && data.overview.project.worktreePath != nil && data.inspection?.status.health == .ok }
+    private var canDelete: Bool { !data.overview.project.isThrowaway && data.isArchived && data.overview.project.worktreePath != nil && data.inspection?.status.health == .ok }
     var body: some View {
         ShellIconButton("ellipsis", label: "Project actions", help: "Project actions") { open = true }
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     if !data.isArchived {
-                        item("Rename…", "pencil") { onRename() }
-                        item("Archive project", "archivebox") { actions.onArchive() }
+                        if !data.overview.project.isThrowaway {
+                            item("Rename…", "pencil") { onRename() }
+                            item("Archive project", "archivebox") { actions.onArchive() }
+                        }
                         item("Clear empty sessions…", "tray") { clearCount = actions.emptySessionCount() }
                     }
                     if canDelete { item("Delete worktree…", "trash") { confirmDelete = true } }

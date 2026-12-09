@@ -29,6 +29,7 @@ struct ProjectActions {
     var onDeleteWorktree: @MainActor (_ deleteBranch: Bool) -> Void = { _ in }
     var onAddTodo: @MainActor (String) -> Void = { _ in }
     var onToggleTodo: @MainActor (String) -> Void = { _ in }
+    var onMoveSession: @MainActor (String) -> Void = { _ in }   // M-T: "Move to project…" (throwaway cards only)
     // M4b: session removal
     var onRemoveSession: @MainActor (String) -> Void = { _ in }
     var onClearEmptySessions: @MainActor () -> Void = {}
@@ -61,6 +62,7 @@ extension ShellModel {
         a.onDeleteWorktree = { b in Task { await self.deleteWorktree(deleteBranch: b) } }
         a.onAddTodo = { self.addTodo(text: $0, linkToShown: true) }
         a.onToggleTodo = { self.toggleTodo($0) }
+        a.onMoveSession = { self.requestMove(sessionID: $0) }
         a.onRemoveSession = { self.removeSession($0) }
         a.onClearEmptySessions = { self.clearEmptySessions() }
         a.emptySessionCount = { self.emptySessionCount() }

@@ -18,6 +18,10 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
     public var calls: [String] { sync { _calls } }
     public init() {}
 
+    /// T3: main checkout = the configured repo path (fake has no symlinks).
+    private func isMain(_ repoPath: String, _ worktreePath: String) -> Bool {
+        worktreePath == repoPath || worktreePath == (repos[linkedWorktrees[repoPath] ?? repoPath]?.path ?? repoPath)
+    }
     private func sync<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
     private func takeFailure() -> GitWorktreeError? { sync { defer { _failNext = nil }; return _failNext } }
 
@@ -35,10 +39,12 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
     public func preflight(_ r: WorktreeRequest) async -> [GitWorktreeError] {
         var out: [GitWorktreeError] = []
         if (branches[r.repoPath] ?? []).contains(r.branch) { out.append(.branchExists(r.branch)) }
-        if existingPaths.contains(r.worktreePath) { out.append(.pathExists(r.worktreePath)) }
+        if isMain(r.repoPath, r.worktreePath) { out.append(.mainWorktree(path: r.worktreePath)) }
+        else if existingPaths.contains(r.worktreePath) { out.append(.pathExists(r.worktreePath)) }
         return out
     }
     public func createWorktree(_ r: WorktreeRequest) async throws -> WorktreeInfo {
+        if isMain(r.repoPath, r.worktreePath) { throw GitWorktreeError.mainWorktree(path: r.worktreePath) }
         if let e = takeFailure() { throw e }
         if let first = await preflight(r).first { throw first }
         let base = r.baseBranch ?? repos[r.repoPath]?.defaultBranch ?? "main"
@@ -54,6 +60,7 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
         return statuses[wt] ?? WorktreeStatus(health: .ok, branch: branch)
     }
     public func restoreWorktree(repoPath: String, branch: String, worktreePath: String) async throws {
+        if isMain(repoPath, worktreePath) { throw GitWorktreeError.mainWorktree(path: worktreePath) }
         if let e = takeFailure() { throw e }
         sync {
             _calls.append("restore \(branch) \(worktreePath)")
@@ -62,6 +69,7 @@ public final class FakeGitWorktree: GitWorktree, @unchecked Sendable {
         }
     }
     public func removeWorktree(repoPath: String, worktreePath: String, deleteBranch: Bool) async throws {
+        if isMain(repoPath, worktreePath) { throw GitWorktreeError.mainWorktree(path: worktreePath) }
         if let e = takeFailure() { throw e }
         sync {
             _calls.append("remove \(worktreePath) deleteBranch=\(deleteBranch)")

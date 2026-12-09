@@ -13,7 +13,7 @@ public struct AlwaysAllowRequest: Equatable, Identifiable, Sendable {
 
 extension ShellModel {
     /// Any presented sheet/alert: app shortcuts are ignored while one is up.
-    public var modalOpen: Bool { hooksSheetOpen || agentPickerOpen || newProjectSheet != nil || archiveConfirm != nil || rulesSheetOpen || alwaysAllow != nil }
+    public var modalOpen: Bool { hooksSheetOpen || agentPickerOpen || newProjectSheet != nil || archiveConfirm != nil || rulesSheetOpen || alwaysAllow != nil || movePicker != nil }
     // ponytail: the Archive overlay is NOT a key context (⌘W closes it, ⌘K opens the bar over it); only the approve key treats it as covering (selectedPaneApproval).
     public var keyContext: KeyContext { commandBarOpen ? .commandBar : (modalOpen ? .sheet : ((readerHasFocus || readerIsFull) ? .reader : (dockHasFocus ? .dock : .terminal))) }
 

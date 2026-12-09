@@ -27,6 +27,8 @@ public final class ProcessGitWorktree: GitWorktree {
         defer { free(r) }
         return String(cString: r)
     }
+    /// T3: the repo's main checkout (RepoInfo.path is already a realpath). Checked independently of git's own refusal.
+    static func isMain(_ worktreePath: String, _ info: RepoInfo) -> Bool { realpath(worktreePath) == info.path }
     func isDir(_ p: String) -> Bool { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: p, isDirectory: &d) && d.boolValue }
     func branchExists(_ repo: String, _ b: String) async throws -> Bool { try await git(repo, ["show-ref", "--verify", "--quiet", "refs/heads/\(b)"]).ok }
 
@@ -98,7 +100,8 @@ public final class ProcessGitWorktree: GitWorktree {
                 out.append(.branchCheckedOut(branch: r.branch, path: at.path))
             }
         }
-        if FileManager.default.fileExists(atPath: r.worktreePath) { out.append(.pathExists(r.worktreePath)) }
+        if Self.isMain(r.worktreePath, info) { out.append(.mainWorktree(path: r.worktreePath)) }
+        else if FileManager.default.fileExists(atPath: r.worktreePath) { out.append(.pathExists(r.worktreePath)) }
         else {
             let parent = URL(fileURLWithPath: r.worktreePath).deletingLastPathComponent().path
             if !isDir(parent) || !FileManager.default.isWritableFile(atPath: parent) { out.append(.pathNotWritable(parent)) }
@@ -107,8 +110,9 @@ public final class ProcessGitWorktree: GitWorktree {
     }
 
     public func createWorktree(_ r: WorktreeRequest) async throws -> WorktreeInfo {
-        if let first = await preflight(r).first { throw first }
         let info = try await inspectRepo(at: r.repoPath)
+        if Self.isMain(r.worktreePath, info) { throw GitWorktreeError.mainWorktree(path: r.worktreePath) }
+        if let first = await preflight(r).first { throw first }
         let base = r.baseBranch ?? info.defaultBranch ?? ""
         try await must(info.path, ["worktree", "add", "-b", r.branch, "--", r.worktreePath, base])
         return WorktreeInfo(branch: r.branch, path: r.worktreePath, baseBranch: base)
@@ -140,6 +144,7 @@ public final class ProcessGitWorktree: GitWorktree {
 
     public func restoreWorktree(repoPath: String, branch: String, worktreePath: String) async throws {
         let info = try await inspectRepo(at: repoPath)
+        if Self.isMain(worktreePath, info) { throw GitWorktreeError.mainWorktree(path: worktreePath) }
         try await must(info.path, ["worktree", "prune"])   // drops admin entries of missing folders only
         guard try await branchExists(info.path, branch) else { throw GitWorktreeError.branchMissing(branch) }
         if let at = try await worktrees(info.path).entries.first(where: { $0.branch == branch }) {
@@ -152,6 +157,7 @@ public final class ProcessGitWorktree: GitWorktree {
     /// Explicit, confirmed, archived-only UI action. Never forced; branch via `-d`.
     public func removeWorktree(repoPath: String, worktreePath: String, deleteBranch: Bool) async throws {
         let info = try await inspectRepo(at: repoPath)
+        if Self.isMain(worktreePath, info) { throw GitWorktreeError.mainWorktree(path: worktreePath) }
         guard isDir(worktreePath) else { throw GitWorktreeError.worktreeMissing(path: worktreePath) }
         let branch = try await git(worktreePath, ["symbolic-ref", "--short", "-q", "HEAD"]).text
         if try await !git(worktreePath, ["status", "--porcelain"]).text.isEmpty { throw GitWorktreeError.dirtyTree(path: worktreePath) }

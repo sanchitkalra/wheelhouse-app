@@ -4,14 +4,18 @@ import WheelhouseCore
 /// 26px fixed-height project row: name, ONE glyph, count only if 2+ need you, relative time.
 public struct ProjectRowView: View {
     @Environment(\.wheelhouseTheme) private var t
-    let row: SidebarSnapshot.ProjectRow, isSelected: Bool, now: Int, action: () -> Void, onArchive: (() -> Void)?
-    public init(_ row: SidebarSnapshot.ProjectRow, isSelected: Bool = false, now: Int, onArchive: (() -> Void)? = nil, action: @escaping () -> Void = {}) {
-        self.row = row; self.isSelected = isSelected; self.now = now; self.action = action; self.onArchive = onArchive
+    let row: SidebarSnapshot.ProjectRow, isSelected: Bool, now: Int, action: () -> Void, onArchive: (() -> Void)?, onNewThrowaway: (() -> Void)?
+    public init(_ row: SidebarSnapshot.ProjectRow, isSelected: Bool = false, now: Int, onArchive: (() -> Void)? = nil, onNewThrowaway: (() -> Void)? = nil, action: @escaping () -> Void = {}) {
+        self.row = row; self.isSelected = isSelected; self.now = now; self.action = action; self.onArchive = onArchive; self.onNewThrowaway = onNewThrowaway
     }
+    private var isThrowaway: Bool { row.project.isThrowaway }   // id-based only (never the name)
+    /// The throwaway is never archivable: no callback, no menu item, no accessibility action.
+    private var archive: (() -> Void)? { isThrowaway ? nil : onArchive }
     nonisolated public static func showsCount(_ needsCount: Int) -> Bool { needsCount >= 2 }
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if isThrowaway { Image(systemName: ThrowawayGlyph.row.symbol).font(Fonts.icon(10)).foregroundStyle(t.muted.color).help(ThrowawayGlyph.row.help) }
                 Text(row.project.name).font(Fonts.ui).foregroundStyle(t.text.color).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 StateGlyph(row.state)
@@ -24,19 +28,25 @@ public struct ProjectRowView: View {
             .padding(.leading, 26).padding(.trailing, 8).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle(selected: isSelected))
-        .contextMenu { if let onArchive { Button("Archive project", action: onArchive) } }
+        .contextMenu {
+            if let onNewThrowaway { Button("New Throwaway Session", action: onNewThrowaway) }
+            if let archive { Button("Archive project", action: archive) }
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(row.project.name), \(row.state.spokenLabel)" + (Self.showsCount(row.needsCount) ? ", \(row.needsCount) waiting" : "") + ", \(RelativeAge.string(since: row.project.lastActiveAt, now: now))")
+        .accessibilityLabel("\(isThrowaway ? ThrowawayGlyph.row.label : row.project.name), \(row.state.spokenLabel)" + (Self.showsCount(row.needsCount) ? ", \(row.needsCount) waiting" : "") + ", \(RelativeAge.string(since: row.project.lastActiveAt, now: now))")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: "Archive project") { onArchive?() }
+        .accessibilityAction(named: "Archive project") { archive?() }
     }
 }
 
 public struct RepoHeaderView: View {
     @Environment(\.wheelhouseTheme) private var t
     let name: String, liveCount: Int
+    let onNewThrowaway: (() -> Void)?
     @Binding var isExpanded: Bool
-    public init(name: String, liveCount: Int, isExpanded: Binding<Bool>) { self.name = name; self.liveCount = liveCount; self._isExpanded = isExpanded }
+    public init(name: String, liveCount: Int, onNewThrowaway: (() -> Void)? = nil, isExpanded: Binding<Bool>) {
+        self.name = name; self.liveCount = liveCount; self.onNewThrowaway = onNewThrowaway; self._isExpanded = isExpanded
+    }
     public var body: some View {
         Button { isExpanded.toggle() } label: {
             HStack(spacing: 6) {
@@ -49,6 +59,7 @@ public struct RepoHeaderView: View {
             .padding(.horizontal, 6).frame(height: Metrics.row)
         }
         .buttonStyle(RowButtonStyle())
+        .contextMenu { if let onNewThrowaway { Button("New Throwaway Session", action: onNewThrowaway) } }
         .accessibilityLabel("\(name), \(liveCount) live")
         .accessibilityValue(isExpanded ? "expanded" : "collapsed")
     }

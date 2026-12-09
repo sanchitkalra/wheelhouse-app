@@ -46,7 +46,9 @@ extension ShellModel {
         if bypass && pickerAgents.first(where: { $0.id == id })?.supportsBypass != true { return }   // never silently downgrade a bypass request
         // a todo's text is only ever typed into a session of the project it was opened for
         let prompt = agentPickerPromptProjectID == selectedProjectID ? agentPickerPrompt : nil
+        let throwawayRepo = agentPickerThrowawayRepoID   // closing the sheet resets it
         agentPickerOpen = false
+        if let throwawayRepo { startThrowawaySession(repoID: throwawayRepo, agent: id, mode: bypass ? .bypassPermissions : .normal); return }
         startSession(agent: id, mode: bypass ? .bypassPermissions : .normal, prompt: prompt)
     }
 }

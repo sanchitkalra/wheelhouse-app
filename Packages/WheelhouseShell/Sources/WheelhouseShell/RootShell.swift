@@ -1,4 +1,5 @@
 import SwiftUI
+import WheelhouseCore
 import WheelhouseUI
 import WheelhouseReader
 
@@ -74,8 +75,13 @@ public struct RootShell: View {
             AlwaysAllowSheet(request: r, onCancel: { model.cancelAlwaysAllow() }, onConfirm: { model.confirmAlwaysAllow() })
         }
         .sheet(isPresented: $model.agentPickerOpen, onDismiss: { model.focusSelectedTerminal() }) {
-            AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.selectedProject?.row.project.name, firstPrompt: model.agentPickerPrompt,
+            AgentPickerSheet(agents: model.pickerAgents, looking: model.agentsStillLooking, project: model.pickerProjectLabel,
+                             throwawayNote: model.pickerThrowawayNote, firstPrompt: model.agentPickerPrompt,
                              onChoose: { model.chooseAgent($0, bypass: $1) }, onCancel: { model.agentPickerOpen = false })
+        }
+        .sheet(item: $model.movePicker) { r in
+            MoveSessionSheet(model: MoveSessionModel(request: r, snapshot: model.snapshot),
+                             onMove: { model.move(sessionID: r.id, toProject: $0); model.movePicker = nil }, onCancel: { model.movePicker = nil })
         }
         .sheet(item: $model.newProjectSheet) { m in
             NewProjectSheet(model: m, onCancel: { model.newProjectSheet = nil }, onCreated: { model.finishNewProject($0) })
@@ -92,11 +98,26 @@ public struct RootShell: View {
 }
 
 extension ShellModel {
+    /// A throwaway has no stored branch: show the checkout's current one from inspection.
+    var statusBarBranch: String? {
+        guard let p = shownProject else { return nil }
+        return p.project.isThrowaway ? inspection?.status.branch : p.project.branch
+    }
+    var pickerThrowawayRepo: Repo? {
+        pickerThrowawayRepoID.flatMap { id in snapshot.groups.first { $0.repo.id == id }?.repo }
+    }
+    var pickerProjectLabel: String? { pickerThrowawayRepo?.name ?? selectedProject?.row.project.name }
+    /// Chip for the picker: the loaded checkout status when it is for this repo, else location only.
+    var pickerThrowawayNote: ThrowawayNote? {
+        guard let repo = pickerThrowawayRepo else { return nil }
+        let status = throwawayCheckout.flatMap { $0.repoID == repo.id ? $0.status : nil }
+        return ThrowawayNote(path: repo.path, status: status)
+    }
     /// Fixture (snapshots) shows the canvas sample; live shows only what the selected project really has.
     func statusInfo(fixture: Bool) -> StatusBarInfo {
         let p = shownProject
         guard fixture else {   // repo · branch · agent · session·state (model/tokens/cost: no source yet)
-            var info = StatusBarInfo(repo: p?.repo.name, branch: p?.project.branch)
+            var info = StatusBarInfo(repo: p?.repo.name, branch: statusBarBranch)
             if case .session(let id) = center.selected, let s = manager?.sessions[id] {
                 info.agent = s.agent; info.sessionTitle = s.title; info.state = s.state; info.stateText = s.state.rawValue
             }

@@ -37,10 +37,11 @@ struct SidebarView: View {
         }
         VStack(spacing: 0) {
             ForEach(model.snapshot.groups) { g in
-                RepoHeaderView(name: g.repo.name, liveCount: g.live.count, isExpanded: expanded(g.id))
+                RepoHeaderView(name: g.repo.name, liveCount: g.projectCount, onNewThrowaway: { model.openThrowawayPicker(repoID: g.repo.id) }, isExpanded: expanded(g.id))
                 if !model.collapsedRepos.contains(g.id) {
                     ForEach(g.live) { r in
-                        ProjectRowView(r, isSelected: r.id == model.selectedProjectID, now: model.now, onArchive: { model.archiveProject(id: r.id) }) { model.select(projectID: r.id) }
+                        ProjectRowView(r, isSelected: r.id == model.selectedProjectID, now: model.now, onArchive: { model.archiveProject(id: r.id) },
+                                       onNewThrowaway: { model.openThrowawayPicker(repoID: g.repo.id) }) { model.select(projectID: r.id) }
                     }
                     ArchiveRow(count: g.archivedCount) { model.openArchiveView(repoID: g.id) }
                 }
@@ -77,7 +78,7 @@ struct RailView: View {
                     ForEach(model.snapshot.groups) { g in
                         RailRepoLabel(g.shortLabel)
                         ForEach(g.live) { r in
-                            RailBadge(name: r.project.name, state: r.state, isSelected: r.id == model.selectedProjectID) { model.select(projectID: r.id) }
+                            RailBadge(name: r.project.isThrowaway ? "\(Throwaway.displayName) · \(g.repo.name)" : r.project.name, state: r.state, isSelected: r.id == model.selectedProjectID) { model.select(projectID: r.id) }
                         }
                     }
                 }

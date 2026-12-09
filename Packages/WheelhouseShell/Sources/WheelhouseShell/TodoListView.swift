@@ -38,7 +38,7 @@ struct TodoListView: View {
         }
     }
     private func linkTitle(_ t: Todo) -> String? {
-        guard let p = model.shownProject?.project else { return nil }
+        guard let p = model.shownProject?.project, !p.isThrowaway else { return nil }   // todos never link to a throwaway
         return t.projectId == p.id ? "Unlink" : "Link to \(p.name)"
     }
 }

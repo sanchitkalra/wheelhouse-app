@@ -10,7 +10,11 @@ struct ProjectTimeline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if data.overview.days.isEmpty {
-                EmptyState(title: "No sessions yet", message: "Start one with New session ⌘T.", systemImage: "square.stack.3d.up").padding(.top, 24)
+                if data.overview.project.isThrowaway {
+                    EmptyState(title: "No throwaway sessions", message: "Start one with New Throwaway Session ⇧⌘N. It runs in your main checkout, on its current branch.", systemImage: ThrowawayGlyph.row.symbol).padding(.top, 24)
+                } else {
+                    EmptyState(title: "No sessions yet", message: "Start one with New session ⌘T.", systemImage: "square.stack.3d.up").padding(.top, 24)
+                }
             }
             ForEach(data.overview.days) { day in
                 let l = ProjectFormat.dayLabel(dayStart: day.dayStart, now: data.now, calendar: data.calendar)
@@ -39,7 +43,8 @@ struct ProjectTimeline: View {
 
     @ViewBuilder private func card(_ s: Session) -> some View {
         TimelineCard(session: s, glyph: ProjectFormat.glyph(for: s, run: data.runStates[s.id]), now: data.now,
-                     openable: !data.isArchived && !blocked, onOpen: { actions.onOpenSession(s.id) }, onRemove: { pendingRemove = s })
+                     openable: !data.isArchived && !blocked, onOpen: { actions.onOpenSession(s.id) }, onRemove: { pendingRemove = s },
+                     onMove: data.overview.project.isThrowaway && !data.isArchived ? { actions.onMoveSession(s.id) } : nil)
     }
 }
 
@@ -48,21 +53,34 @@ struct TimelineCard: View {
     @Environment(\.wheelhouseTheme) private var t
     @State private var hover = false
     let session: Session, glyph: SessionState, now: Int, openable: Bool, onOpen: () -> Void, onRemove: () -> Void
+    var onMove: (() -> Void)? = nil   // throwaway cards only
     var body: some View {
         let c = SessionCard(session: session, glyph: glyph, now: now, hideDuration: hover)
         ZStack(alignment: .topTrailing) {
             if openable { Button(action: onOpen) { c }.buttonStyle(.plain).accessibilityAddTraits(.isButton) } else { c }   // archived: not clickable
             if hover {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark").font(Fonts.icon(10, weight: .semibold)).foregroundStyle(t.secondary.color).frame(width: 22, height: 22).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).padding(.top, 8).padding(.trailing, 8)
-                .help("Remove session…").accessibilityLabel("Remove session \(session.title)")
+                HStack(spacing: 0) {
+                    if let onMove {
+                        Button(action: onMove) {
+                            Image(systemName: ThrowawayGlyph.move.symbol).font(Fonts.icon(10, weight: .semibold)).foregroundStyle(t.secondary.color).frame(width: 22, height: 22).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).help(ThrowawayGlyph.move.help).accessibilityLabel("\(ThrowawayGlyph.move.label) \(session.title)")
+                    }
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark").font(Fonts.icon(10, weight: .semibold)).foregroundStyle(t.secondary.color).frame(width: 22, height: 22).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove session…").accessibilityLabel("Remove session \(session.title)")
+                }.padding(.top, 8).padding(.trailing, 8)
             }
         }
         .onHover { hover = $0 }
-        .contextMenu { Button("Remove session…", role: .destructive, action: onRemove) }
+        .contextMenu {
+            if let onMove { Button("\(ThrowawayGlyph.move.help)", action: onMove) }
+            Button("Remove session…", role: .destructive, action: onRemove)
+        }
         .accessibilityAction(named: "Remove session", onRemove)
+        .accessibilityActions { if let onMove { Button(ThrowawayGlyph.move.label, action: onMove) } }
     }
 }
 

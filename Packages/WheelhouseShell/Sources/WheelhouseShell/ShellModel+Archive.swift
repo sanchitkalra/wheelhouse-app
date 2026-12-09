@@ -10,14 +10,14 @@ extension ShellModel {
     /// Archive any live project (not only the shown one); asks first when sessions are open.
     public func archiveProject(id: String) { archive(id: id, confirmed: false) }
     /// ⌃⌘A: the selected live project.
-    public func archiveSelectedProject() { if !archiveViewOpen, viewedArchivedID == nil, let id = selectedProjectID { archiveProject(id: id) } }
+    public func archiveSelectedProject() { if !archiveViewOpen, viewedArchivedID == nil, let id = selectedProjectID, !Throwaway.isThrowaway(projectID: id) { archiveProject(id: id) } }
     public func archiveShownProject(confirmed: Bool) {
         if confirmed, let c = archiveConfirm { archive(id: c.projectID, confirmed: true); return }   // the project that was confirmed, not whatever is shown now
         guard viewedArchivedID == nil, let id = shownProject?.project.id else { return }
         archive(id: id, confirmed: confirmed)
     }
     private func archive(id: String, confirmed: Bool) {
-        guard let store, let svc = projectService, let row = snapshot.groups.flatMap(\.live).first(where: { $0.id == id }) else { return }
+        guard let store, let svc = projectService, let row = snapshot.groups.flatMap(\.live).first(where: { $0.id == id }), !row.project.isThrowaway else { return }
         let open = (try? store.openSessions(projectId: id)) ?? []
         if !open.isEmpty && !confirmed { archiveConfirm = ArchiveConfirm(projectID: id, name: row.project.name, openCount: open.count); return }
         archiveConfirm = nil
@@ -30,10 +30,12 @@ extension ShellModel {
     }
     /// Same repo first (the row below, else above), else the first live project anywhere.
     func neighbor(of id: String) -> String? {
-        let others = snapshot.groups.flatMap(\.live).filter { $0.id != id }
+        let others = snapshot.groups.flatMap(\.live).filter { $0.id != id && !$0.project.isThrowaway }
         guard let g = snapshot.groups.first(where: { $0.live.contains { $0.id == id } }), let i = g.live.firstIndex(where: { $0.id == id }) else { return others.first?.id }
         let same = g.live.filter { $0.id != id }
-        return same.indices.contains(i) ? same[i].id : (same.last?.id ?? others.first?.id)
+        let real = same.filter { !$0.project.isThrowaway }
+        let ri = g.live[..<i].filter { !$0.project.isThrowaway }.count   // position among real rows
+        return real.indices.contains(ri) ? real[ri].id : (real.last?.id ?? others.first?.id)
     }
 
     // MARK: archive view

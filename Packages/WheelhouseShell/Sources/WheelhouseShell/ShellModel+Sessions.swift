@@ -20,7 +20,7 @@ extension ShellModel {
     }
 
     /// Project cwd: worktree, else the repo folder.
-    public var selectedCwd: String? { selectedProject.map { $0.row.project.worktreePath ?? $0.repo.path } }
+    public var selectedCwd: String? { selectedProject.map { $0.row.project.isThrowaway ? $0.repo.path : ($0.row.project.worktreePath ?? $0.repo.path) } }
 
     /// Centre tabs follow the selected project's sessions (other projects' terminals keep running, just hidden).
     func syncTabs(selectFirst: Bool = false) {

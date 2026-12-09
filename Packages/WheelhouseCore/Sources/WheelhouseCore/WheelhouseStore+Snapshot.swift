@@ -20,13 +20,13 @@ extension WheelhouseStore {
             let projects = rows[repo.id] ?? []
             let archivedCount = archived[repo.id] ?? 0
             guard !projects.isEmpty || archivedCount > 0 else { return nil }   // archived-only repos keep a group (Archive row)
-            let live = projects.map { p -> SidebarSnapshot.ProjectRow in
+            let live = (projects.filter(\.isThrowaway) + projects.filter { !$0.isThrowaway }).map { p -> SidebarSnapshot.ProjectRow in
                 let ss = sessionsByProject[p.id] ?? []
                 return .init(project: p, state: SessionState.summary(ss.map(\.state)), needsCount: ss.filter { $0.state == .waiting }.count)
             }
             return .init(repo: repo, shortLabel: String(repo.name.prefix(3)), live: live, archivedCount: archivedCount)
         }.sorted {
-            switch ($0.live.first, $1.live.first) {
+            switch ($0.live.first { !$0.project.isThrowaway }, $1.live.first { !$0.project.isThrowaway }) {
             case let (a?, b?) where a.project.lastActiveAt != b.project.lastActiveAt: return a.project.lastActiveAt > b.project.lastActiveAt
             case (_?, nil): return true
             case (nil, _?): return false
@@ -36,7 +36,7 @@ extension WheelhouseStore {
 
         let needs: [SidebarSnapshot.NeedsYouItem] = open.filter { $0.state == .waiting }.compactMap { s in
             guard let p = projectById[s.projectId] else { return nil }
-            return .init(id: s.id, projectId: p.id, projectName: p.name, reason: s.stateReason ?? "", since: s.lastEventAt ?? s.startedAt)
+            return .init(id: s.id, projectId: p.id, projectName: p.isThrowaway ? "\(Throwaway.displayName) · \(repoById[p.repoId]?.name ?? "")" : p.name, reason: s.stateReason ?? "", since: s.lastEventAt ?? s.startedAt)
         }.sorted { $0.since > $1.since }
 
         let open_ = try Todo.filter(Column("done_at") == nil).order(Column("created_at").desc, Column("id")).fetchAll(db)

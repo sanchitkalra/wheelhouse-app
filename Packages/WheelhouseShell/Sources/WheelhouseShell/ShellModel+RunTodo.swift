@@ -45,7 +45,7 @@ extension ShellModel {
     }
     /// Repos with their live projects, for the two-level project picker.
     public var todoPickerGroups: [ProjectPickerGroup] {
-        snapshot.groups.map { g in ProjectPickerGroup(id: g.id, name: g.repo.name, projects: g.live.map { TodoProjectChoice(id: $0.id, name: $0.project.name) }) }
+        snapshot.groups.map { g in ProjectPickerGroup(id: g.id, name: g.repo.name, projects: g.live.filter { !$0.project.isThrowaway }.map { TodoProjectChoice(id: $0.id, name: $0.project.name) }) }
     }
 
     // MARK: new project from a todo

@@ -132,3 +132,57 @@ import XCTest
         XCTAssertLessThan(sorted[Int(Double(sorted.count - 1) * 0.95)], 50, "p95")
     }
 }
+
+// docs/contracts/mt.md section 8 (M-T). They need a git-initialised seed repo: `WHEELHOUSE_UITEST_SEED=throwaway` (see the note in the report; the
+// current seed makes a plain folder, so `ensureThrowaway` would stop at "not a Git repository").
+extension WheelhouseUITests {
+    private func startFakeThrowaway(_ h: UITestApp) {
+        h.key("n", [.command, .shift])
+        XCTAssertTrue(h.el("agentPicker").waitForExistence(timeout: 3), "⇧⌘N opens the agent picker")
+        let fake = h.app.staticTexts["Fake agent (test)"]
+        XCTAssertTrue(fake.waitForExistence(timeout: 5), "the fake agent is offered in debug builds")
+        fake.click()
+    }
+
+    func testNewThrowawayShortcutOpensPickerFromTerminal() throws {
+        let h = try UITestApp.launch(seed: "throwaway")
+        h.waitForTerminal(self)
+        let before = h.stdinBytes
+        h.key("n", [.command, .shift])
+        XCTAssertTrue(h.el("agentPicker").waitForExistence(timeout: 2), "⇧⌘N opens the throwaway picker over a focused terminal")
+        XCTAssertFalse(h.el("newProjectSheet").exists, "⌘N is still New project: ⇧⌘N must not open it")
+        h.key(XCUIKeyboardKey.escape.rawValue)
+        XCTAssertTrue(h.wait(2) { !h.el("agentPicker").exists })
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(h.stdinBytes, before, "nothing leaked into the terminal")
+        XCTAssertFalse(h.app.staticTexts["Throwaway"].exists, "cancelling the picker writes no row")
+    }
+
+    func testThrowawaySessionRunsInRepoPath() throws {
+        let h = try UITestApp.launch(seed: "throwaway", script: "pwd-hold.jsonl", autostart: false)
+        startFakeThrowaway(h)
+        XCTAssertTrue(h.wait(20) { h.marker("cwd") != nil }, "the fake agent printed its cwd")
+        let cwd = h.marker("cwd") ?? ""
+        XCTAssertTrue(cwd.hasSuffix("wheelhouse-uitest-\(h.app.processIdentifier)/payments-service"), "the session runs in the repo path itself, got \(cwd)")
+        XCTAssertTrue(h.app.staticTexts["Throwaway"].waitForExistence(timeout: 5), "the Throwaway row exists under the repo")
+    }
+
+    func testThrowawayNeverShowsArchive() throws {
+        let h = try UITestApp.launch(seed: "throwaway", autostart: false)
+        startFakeThrowaway(h)
+        XCTAssertTrue(h.wait(20) { FileManager.default.fileExists(atPath: h.stdinLog) })
+        let row = h.app.staticTexts["Throwaway"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        let archive = NSPredicate(format: "label CONTAINS[c] 'Archive'")
+        XCTAssertEqual(h.app.buttons.matching(archive).count, 0, "no Archive button in the throwaway view")
+        h.key("a", [.control, .command])
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(h.app.sheets.firstMatch.exists, "⌃⌘A opens no archive confirmation")
+        XCTAssertTrue(h.app.staticTexts["Throwaway"].exists, "and the row is still there")
+        row.rightClick()
+        XCTAssertFalse(h.app.menuItems.matching(archive).firstMatch.exists, "no Archive item in the row's context menu")
+        XCTAssertTrue(h.app.menuItems["New Throwaway Session"].exists)
+        h.key(XCUIKeyboardKey.escape.rawValue)
+    }
+}

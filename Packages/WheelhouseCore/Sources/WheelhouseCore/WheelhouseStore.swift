@@ -43,6 +43,7 @@ public final class WheelhouseStore: Sendable {
     }
 
     public func setProjectStatus(id: String, _ s: ProjectStatus) throws {
+        if s == .archived, Throwaway.isThrowaway(projectID: id) { throw ProjectError.reserved }
         try db.write { try $0.execute(sql: "UPDATE projects SET status = ? WHERE id = ?", arguments: [s.rawValue, id]) }
     }
 

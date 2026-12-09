@@ -23,7 +23,10 @@ extension ShellModel {
         case .resumeArchived(let id): Task { await resumeArchived(id: id) }
         case .addTodo(let text, let pid): addCommandBarTodo(text: text, projectID: pid)
         case .newProject(let pick): if pick { openNewProjectSheetAtRepoStep() } else { openNewProjectSheet(prefill: nil, repoPath: commandBar.context.selected?.repoPath) }
-        case .startThrowaway: break   // TODO(D): startThrowawaySession for shownProject.repo, same bypass semantics
+        case .startThrowaway(let agent, let bypass):
+            guard let repo = shownProject?.repo else { return false }
+            if bypass && pickerAgents.first(where: { $0.id == agent })?.supportsBypass != true { return true }   // never silently downgrade
+            startThrowawaySession(repoID: repo.id, agent: agent, mode: bypass ? .bypassPermissions : .normal)
         case .startSession(let agent, let bypass): chooseAgent(agent, bypass: bypass)   // same semantics as the picker: bypass only where supported
         case .archiveProject(let id): archiveProject(id: id)
         case .openArchive: openArchiveView()

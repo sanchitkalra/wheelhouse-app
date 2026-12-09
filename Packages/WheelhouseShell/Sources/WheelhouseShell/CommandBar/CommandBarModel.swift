@@ -160,7 +160,11 @@ public final class CommandBarModel {
             if alt && !isArmed { onBeep?(); return }
             if alt && context.agents?.first(where: { $0.id == agent })?.supportsBypass != true { return }   // never silently downgrades
             go(.startSession(agent: agent, bypass: alt))
-        case .newThrowawaySession: break   // TODO(D): go(.startThrowaway(agent:bypass:)) like .newSession
+        case .newThrowawaySession:
+            guard let agent = item.agent ?? context.agents?.first?.id else { return }
+            if alt && !isArmed { onBeep?(); return }
+            if alt && context.agents?.first(where: { $0.id == agent })?.supportsBypass != true { return }   // never silently downgrades
+            go(.startThrowaway(agent: agent, bypass: alt))
         case .archiveProject: if !alt, let id = context.selected?.id { go(.archiveProject(id)) }
         case .openArchive: if !alt { go(.openArchive) }
         case .setUpHooks: if !alt { go(.setUpHooks) }
@@ -178,8 +182,8 @@ public final class CommandBarModel {
 
     // MARK: todo mode
     private func enterTodoMode() {
-        let sel = context.selected
-        let others = context.live.filter { $0.id != sel?.id }.sorted { ($0.lastActiveAt, $1.id) > ($1.lastActiveAt, $0.id) }
+        let sel = context.selected.flatMap { $0.isThrowaway ? nil : $0 }   // todos never link to a throwaway
+        let others = context.live.filter { $0.id != sel?.id && !$0.isThrowaway }.sorted { ($0.lastActiveAt, $1.id) > ($1.lastActiveAt, $0.id) }
         var t = (sel.map { [TodoTarget(projectID: $0.id, label: "in \($0.name)")] } ?? []) + others.map { TodoTarget(projectID: $0.id, label: "in \($0.name)") }
         t.append(TodoTarget(projectID: nil, label: "No project"))
         todoTargets = t; todoIndex = sel == nil ? t.count - 1 : 0

@@ -109,7 +109,7 @@ public final class SessionManager {
             guard let p = try store.project(id: projectId), let r = try store.repo(id: p.repoId) else { return nil }
             let n = try store.openSessions(projectId: projectId).count + 1
             let s = Session(id: newID(), projectId: projectId, agent: agent, title: "\(Self.titleBase(agent)) \(n)",
-                            cwd: p.worktreePath ?? r.path, startedAt: now())
+                            cwd: p.isThrowaway ? r.path : (p.worktreePath ?? r.path), startedAt: now())
             try store.insert(s)
             sessions[s.id] = s
             if mode == .bypassPermissions { bypass.insert(s.id) }   // this run only: a resume starts with normal prompts
