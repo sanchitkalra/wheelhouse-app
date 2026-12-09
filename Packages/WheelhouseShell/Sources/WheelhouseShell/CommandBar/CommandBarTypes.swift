@@ -5,6 +5,7 @@ public struct IndexedProject: Equatable, Sendable, Identifiable {
     public var id: String, name: String, repoName: String, repoPath: String
     public var state: SessionState, needsCount: Int, lastActiveAt: Int
     public var archived: Bool, sessionCount: Int
+    public var isThrowaway = false   // set from Throwaway.isThrowaway
     public init(id: String, name: String, repoName: String, repoPath: String = "", state: SessionState = .idle, needsCount: Int = 0,
                 lastActiveAt: Int = 0, archived: Bool = false, sessionCount: Int = 0) {
         self.id = id; self.name = name; self.repoName = repoName; self.repoPath = repoPath; self.state = state; self.needsCount = needsCount
@@ -39,7 +40,7 @@ public struct CommandBarContext: Equatable, Sendable {
 }
 
 public enum CommandBarActionID: String, CaseIterable, Sendable {
-    case addTodo, jumpToProject, newProject, newSession, archiveProject, openArchive, setUpHooks, manageApprovalRules
+    case addTodo, jumpToProject, newProject, newSession, newThrowawaySession, archiveProject, openArchive, setUpHooks, manageApprovalRules
     // createWatcher is post-v1: no case, so it cannot be shown by accident
 }
 

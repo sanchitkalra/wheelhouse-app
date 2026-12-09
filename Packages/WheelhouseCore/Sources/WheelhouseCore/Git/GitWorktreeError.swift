@@ -15,6 +15,7 @@ public enum GitWorktreeError: Error, Equatable, Sendable {
     case worktreeMissing(path: String)
     case dirtyTree(path: String)
     case gitFailed(stderr: String)
+    case mainWorktree(path: String)
 
     /// The only place user-facing copy lives (docs/contracts/m4.md section 7).
     public var message: String {
@@ -32,6 +33,7 @@ public enum GitWorktreeError: Error, Equatable, Sendable {
         case .pathNotWritable(let p): "Can't write to \(p). Pick another location."
         case .worktreeMissing(let p): "The worktree folder \(p) doesn't exist."
         case .dirtyTree(let p): "\(p) has uncommitted changes. Commit or stash them first."
+        case .mainWorktree(let p): "\(p) is the repository's main checkout. Wheelhouse never removes or replaces it."
         case .gitFailed(let s): "Git failed: \(s.split(whereSeparator: \.isNewline).first.map(String.init) ?? s)"
         }
     }

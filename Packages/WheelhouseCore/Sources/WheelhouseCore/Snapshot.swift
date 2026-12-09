@@ -15,6 +15,7 @@ public struct SidebarSnapshot: Sendable, Equatable {
         public var shortLabel: String       // rail label: "pay", "onb", "mob"
         public var live: [ProjectRow]
         public var archivedCount: Int
+        public var projectCount: Int { live.filter { !$0.project.isThrowaway }.count }   // excludes the throwaway
         public init(repo: Repo, shortLabel: String, live: [ProjectRow], archivedCount: Int) { self.repo = repo; self.shortLabel = shortLabel; self.live = live; self.archivedCount = archivedCount }
     }
     public struct NeedsYouItem: Sendable, Equatable, Identifiable {
@@ -33,7 +34,9 @@ public struct SidebarSnapshot: Sendable, Equatable {
         self.groups = groups; self.needsYou = needsYou; self.todos = todos; self.todoRepoNames = todoRepoNames; self.watcherCount = watcherCount
     }
     public var openTodoCount: Int { todos.filter { $0.doneAt == nil }.count }
-    public var liveCount: Int { groups.reduce(0) { $0 + $1.live.count } }
+    public var liveCount: Int { groups.reduce(0) { $0 + $1.projectCount } }
+    /// Default selection: first live row that is not a throwaway.
+    public var firstSelectableProjectID: String? { groups.lazy.flatMap(\.live).first { !$0.project.isThrowaway }?.id }
 }
 
 public extension SidebarSnapshot {

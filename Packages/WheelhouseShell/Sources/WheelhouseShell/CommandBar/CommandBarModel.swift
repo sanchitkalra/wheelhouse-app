@@ -14,6 +14,7 @@ public enum CommandBarCommand: Equatable, Sendable {
     case addTodo(text: String, projectID: String?)
     case newProject(pickRepo: Bool)
     case startSession(agent: AgentID, bypass: Bool)
+    case startThrowaway(agent: AgentID, bypass: Bool)
     case archiveProject(String)
     case openArchive, setUpHooks, manageApprovalRules
 }
@@ -159,6 +160,7 @@ public final class CommandBarModel {
             if alt && !isArmed { onBeep?(); return }
             if alt && context.agents?.first(where: { $0.id == agent })?.supportsBypass != true { return }   // never silently downgrades
             go(.startSession(agent: agent, bypass: alt))
+        case .newThrowawaySession: break   // TODO(D): go(.startThrowaway(agent:bypass:)) like .newSession
         case .archiveProject: if !alt, let id = context.selected?.id { go(.archiveProject(id)) }
         case .openArchive: if !alt { go(.openArchive) }
         case .setUpHooks: if !alt { go(.setUpHooks) }

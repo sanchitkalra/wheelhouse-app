@@ -3,13 +3,13 @@ import AppKit
 
 /// Every app-level shortcut, once. ShellCommands (menu key equivalents), the key table and the tests all read this registry.
 public enum AppShortcut: Hashable, Sendable, CaseIterable {
-    case commandBar, toggleSidebar, toggleReader, readerCycleSize, toggleDock, closeTab, reopenTab, newProject, newSession,
+    case commandBar, toggleSidebar, toggleReader, readerCycleSize, toggleDock, closeTab, reopenTab, newProject, newSession, newThrowaway,
          archiveProject, nextNeedsYou, switchFocus, splitPane, approvePending
     case readerOutline, readerNextTab, readerPreviousTab, readerToggleDiff   // M6
     case selectTab(Int)   // 1...9
 
     public static var all: [AppShortcut] {
-        [.commandBar, .toggleSidebar, .toggleReader, .readerCycleSize, .toggleDock, .closeTab, .reopenTab, .newProject, .newSession,
+        [.commandBar, .toggleSidebar, .toggleReader, .readerCycleSize, .toggleDock, .closeTab, .reopenTab, .newProject, .newSession, .newThrowaway,
          .archiveProject, .nextNeedsYou, .switchFocus, .splitPane, .approvePending,
          .readerOutline, .readerNextTab, .readerPreviousTab, .readerToggleDiff] + (1...9).map { .selectTab($0) }
     }
@@ -26,6 +26,7 @@ public enum AppShortcut: Hashable, Sendable, CaseIterable {
         case .reopenTab: ("t", [.command, .shift])
         case .newProject: ("n", .command)
         case .newSession: ("t", .command)
+        case .newThrowaway: ("n", [.command, .shift])
         case .archiveProject: ("a", [.control, .command])
         case .nextNeedsYou: ("u", .command)
         case .switchFocus: ("`", .command)
@@ -49,6 +50,7 @@ public enum AppShortcut: Hashable, Sendable, CaseIterable {
         case .reopenTab: "Reopen Closed Tab"
         case .newProject: "New Project"
         case .newSession: "New Session"
+        case .newThrowaway: "New Throwaway Session"
         case .archiveProject: "Archive Project"
         case .nextNeedsYou: "Next Needs-You"
         case .switchFocus: "Switch Agent / Terminal"
@@ -136,6 +138,7 @@ extension ShellModel {
         case .reopenTab: reopenClosedSession()
         case .newProject: newProject()
         case .newSession: newSession()
+        case .newThrowaway: openThrowawayPicker()
         case .archiveProject: archiveSelectedProject()
         case .nextNeedsYou: jumpToNextNeedsYou()
         case .switchFocus: toggleFocus()

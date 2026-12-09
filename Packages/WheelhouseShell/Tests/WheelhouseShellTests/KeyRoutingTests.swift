@@ -17,7 +17,7 @@ import WheelhouseCore
         (.readerPreviousTab, ("[", [.shift, .command]), "Previous Reader Tab"), (.readerToggleDiff, ("d", [.shift, .command]), "Toggle Diff"),
         (.toggleDock, ("j", .command), "Toggle Terminal Dock"), (.closeTab, ("w", .command), "Close Tab"),
         (.reopenTab, ("t", [.shift, .command]), "Reopen Closed Tab"), (.newProject, ("n", .command), "New Project"),
-        (.newSession, ("t", .command), "New Session"), (.archiveProject, ("a", [.control, .command]), "Archive Project"),
+        (.newSession, ("t", .command), "New Session"), (.newThrowaway, ("n", [.shift, .command]), "New Throwaway Session"), (.archiveProject, ("a", [.control, .command]), "Archive Project"),
         (.nextNeedsYou, ("u", .command), "Next Needs-You"), (.switchFocus, ("`", .command), "Switch Agent / Terminal"),
         (.splitPane, ("\\", .command), "Split Center Pane"), (.approvePending, ("\r", [.command, .option]), "Approve Pending Command"),
     ] + (1...9).map { (AppShortcut.selectTab($0), (Character("\($0)"), EventModifiers.command), "Tab \($0)") }
@@ -28,7 +28,7 @@ import WheelhouseCore
         #expect(Set(keys).count == keys.count)
         #expect(Set(AppShortcut.all).count == AppShortcut.all.count, "no shortcut listed twice")
         #expect(Set(AppShortcut.all.map(\.title)).count == AppShortcut.all.count, "titles are unique")
-        #expect(AppShortcut.all.count == 27)
+        #expect(AppShortcut.all.count == 28)
     }
 
     @Test func registryMatchesTheContractTable() {

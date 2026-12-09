@@ -10,7 +10,7 @@ public struct ProjectInspection: Equatable, Sendable {
     public var status: WorktreeStatus, docs: [DocLink]
     public init(status: WorktreeStatus, docs: [DocLink]) { self.status = status; self.docs = docs }
 }
-public enum ProjectError: Error, Equatable, Sendable { case savedFailed(worktreePath: String), notFound(String), mustBeArchived }
+public enum ProjectError: Error, Equatable, Sendable { case savedFailed(worktreePath: String), notFound(String), mustBeArchived, reserved, notMainCheckout(path: String) }
 
 public final class ProjectService: Sendable {
     let store: WheelhouseStore

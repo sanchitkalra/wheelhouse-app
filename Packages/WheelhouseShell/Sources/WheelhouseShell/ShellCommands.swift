@@ -17,6 +17,7 @@ public struct ShellCommands: Commands {
         return switch s {
         case .archiveProject: model.selectedProjectID != nil && model.viewedArchivedID == nil
         case .approvePending: model.selectedPaneSessionID != nil   // enabled on any session pane: nothing approvable / arming beeps inside perform
+        case .newThrowaway: model.throwawayContextRepo != nil
         default: true
         }
     }
@@ -31,7 +32,7 @@ public struct ShellCommands: Commands {
             item(.closeTab); item(.reopenTab)
         }
         CommandGroup(replacing: .newItem) {
-            item(.newProject); item(.newSession)
+            item(.newProject); item(.newSession); item(.newThrowaway)
         }
         CommandGroup(after: .help) {
             Button("Set up hooks…") { model.hooksSheetOpen = true }.disabled(!plainEnabled)

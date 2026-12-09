@@ -63,6 +63,7 @@ struct CommandBarRow: View {
         case .jumpToProject: "arrow.up.right"
         case .newProject: "plus"
         case .newSession: "terminal"
+        case .newThrowawaySession: "terminal"   // TODO(D)
         case .archiveProject, .openArchive: "archivebox"
         case .setUpHooks: "link"
         case .manageApprovalRules: "checkmark.shield"

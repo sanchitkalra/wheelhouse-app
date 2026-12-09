@@ -34,7 +34,7 @@ import WheelhouseReader
         for s in [AppShortcut.toggleReader, .readerCycleSize, .readerOutline, .readerNextTab, .readerPreviousTab, .readerToggleDiff] {
             #expect(AppShortcut.all.filter { $0 == s }.count == 1, "\(s)")
         }
-        #expect(AppShortcut.all.count == 27)
+        #expect(AppShortcut.all.count == 28)
     }
     @Test func escIsNotARegistryEntry() {
         #expect(!AppShortcut.all.contains { $0.chord.key == .escape }, "a registry Esc would swallow the agent's Esc (decision 9)")

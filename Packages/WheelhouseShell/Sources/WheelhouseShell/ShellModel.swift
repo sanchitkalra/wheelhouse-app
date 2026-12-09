@@ -83,8 +83,11 @@ public final class ShellModel {
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
     public var hooksSheetOpen = false
-    public var agentPickerOpen = false { didSet { if !agentPickerOpen { agentPickerPrompt = nil; agentPickerPromptProjectID = nil } } }   // ⌘T / `+`: choose the agent (and bypass) for a new session
+    public var agentPickerOpen = false { didSet { if !agentPickerOpen { agentPickerPrompt = nil; agentPickerPromptProjectID = nil; agentPickerThrowawayRepoID = nil } } }   // ⌘T / `+`: choose the agent (and bypass) for a new session
     public var agentPickerPromptProjectID: String?           // the prompt belongs to this project only (menu shortcuts can change the selection under the sheet)
+    public var agentPickerThrowawayRepoID: String?           // M-T: picker target is this repo's throwaway; reset when the picker closes
+    public var movePicker: MoveSessionRequest?               // M-T: "Move to project…" sheet
+    public var throwawayCheckout: ThrowawayCheckout?         // M-T: main-checkout path and status for the chip
     public var agentPickerPrompt: String?                    // M4c: "Run todo" opens the picker with the todo text as the first prompt
     public var runPickerTodoID: String?                      // M4c: unlinked todo whose "Run in which project?" popover is open
     public internal(set) var installedAgents: [AgentID: String]?   // nil until detection finishes
@@ -148,7 +151,7 @@ public final class ShellModel {
         self.now = now
         if let d = defaults.data(forKey: Self.layoutKey), let l = try? JSONDecoder().decode(ShellLayout.self, from: d) { layout = l.clamped() } else { layout = ShellLayout() }
         readerSessionSlot = ReaderSizeState(size: layout.readerOpen ? .side : .hidden)
-        selectedProjectID = snapshot.groups.first?.live.first?.id
+        selectedProjectID = snapshot.firstSelectableProjectID
         startCommandBarTracking()
         trackApprovalVisibility()
     }
@@ -187,7 +190,7 @@ public final class ShellModel {
     public func apply(_ s: SidebarSnapshot, now: Int = Int(Date().timeIntervalSince1970)) {
         snapshot = s; self.now = now
         defer { rebuildOverview(); refreshPermissionRequests() }
-        if selectedProject == nil { selectedProjectID = s.groups.first?.live.first?.id }
+        if selectedProject == nil { selectedProjectID = s.firstSelectableProjectID }
     }
 
     // MARK: stubs (real behaviour: M5 / later)

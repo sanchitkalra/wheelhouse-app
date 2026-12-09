@@ -115,7 +115,7 @@ import WheelhouseCore
 
     @Test func createWatcherCannotExist() {
         #expect(!CommandBarActionID.allCases.map(\.rawValue).contains { $0.lowercased().contains("watcher") })
-        #expect(CommandBarActionID.allCases.count == 8)
+        #expect(CommandBarActionID.allCases.count == 9)
         for q in ["watcher", "create watcher", "watch"] {
             #expect(!run(q, ctx()).items.contains { $0.id.lowercased().contains("watch") || ($0.title.lowercased().contains("watcher") && !$0.title.hasPrefix("Add todo")) })
         }

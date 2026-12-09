@@ -31,6 +31,7 @@ extension CommandBarEngine {
             case .newSession:
                 guard let sel = c.selected else { continue }
                 out += newSessionCands(q, c, sel)
+            case .newThrowawaySession: continue   // TODO(D): typed-only row, generalise newSessionCands
             case .archiveProject:
                 guard typed, let sel = c.selected else { continue }
                 out.append(cand(item("Archive \(sel.name)", hints: [KeyHintSpec("↩", "archive")])))
