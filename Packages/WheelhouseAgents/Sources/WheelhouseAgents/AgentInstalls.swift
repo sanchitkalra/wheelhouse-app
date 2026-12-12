@@ -26,6 +26,10 @@ public enum AgentInstalls {
         }
         return found
     }
+    /// Instant lookup in the common install dirs (no shell). Used when a session starts before `detect()` has finished.
+    public static func quickPath(_ name: String) -> String? {
+        defaultDirs().map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
     static func defaultDirs() -> [String] {
         [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.npm-global/bin", NSHomeDirectory() + "/.bun/bin"]
     }

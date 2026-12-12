@@ -32,9 +32,24 @@ struct SessionManagerTests {
     }
     func manager(grace: Duration = .seconds(60)) -> SessionManager {
         var i = 0
-        return SessionManager(store: store, backend: backend, socketPath: "/tmp/h.sock",
+        let m = SessionManager(store: store, backend: backend, socketPath: "/tmp/h.sock",
                               adapter: { ($0 == .claude ? ClaudeCodeAdapter(environment: ["WHEELHOUSE_CLAUDE_HOME": claudeHome.path]) : FakeAgentAdapter(environment: ["WHEELHOUSE_FAKE_AGENT": "/h/fake-agent"])) as AgentAdapter },
                               now: { 100 }, newID: { i += 1; return "s\(i)" }, hookGrace: grace)
+        return m
+    }
+
+    /// A Dock launch has no login PATH: the terminal must be given the absolute CLI path, for new sessions and resumes.
+    @Test func launchUsesAbsoluteAgentPath() throws {
+        let m = manager()
+        m.quickLookup = { "/q/" + $0 }   // detection not finished yet: common-dir fallback
+        let a = try #require(m.newSession(projectId: "p", agent: .claude))
+        #expect(backend.started[0].launch.command == "/q/claude")
+        m.agentPaths = [.claude: "/detected/claude"]
+        m.close(sessionId: a)
+        let b = try #require(m.newSession(projectId: "p", agent: .claude))
+        try store.setAgentSessionId(id: b, "abc"); try store.endSession(id: b, state: .idle, at: 100)
+        m.close(sessionId: b); m.resume(sessionId: b)
+        #expect((backend.started.last?.launch.command ?? "").hasPrefix("/detected/claude --resume"))
     }
 
     @Test func launchSpecAndRow() throws {

@@ -11,7 +11,8 @@ extension ShellModel {
         let m = SessionManager(store: store, backend: backend ?? HostBackend(), socketPath: socketPath)
         attach(manager: m)
         (m.backend as? HostBackend)?.host.linkHandler = self   // cmd-click on a terminal path/URL opens the reader
-        Task { installedAgents = await AgentInstalls.detect() }
+        m.quickLookup = { AgentInstalls.quickPath($0) }
+        Task { let found = await AgentInstalls.detect(); installedAgents = found; m.agentPaths = found }
     }
     func attach(manager m: SessionManager) {
         manager = m

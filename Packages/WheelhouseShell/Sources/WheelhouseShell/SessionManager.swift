@@ -35,6 +35,9 @@ public final class SessionManager {
     public private(set) var hookEvents = 0                     // every push from wheelhoused; the hooks sheet's Verify watches it
     @ObservationIgnored let store: WheelhouseStore
     @ObservationIgnored private var ticker: Task<Void, Never>?
+    /// Absolute CLI paths from `AgentInstalls`. The terminal runs the command without the user's login PATH (a Dock launch has /usr/bin:/bin only), so a bare `claude` exits 127 at once.
+    var agentPaths: [AgentID: String] = [:]
+    var quickLookup: (String) -> String? = { _ in nil }   // the app sets AgentInstalls.quickPath; off by default so tests don't see this machine's installs
     @ObservationIgnored let backend: TerminalBackend
     @ObservationIgnored private let socketPath: String
     @ObservationIgnored private let adapter: (AgentID) -> AgentAdapter?
@@ -172,7 +175,8 @@ public final class SessionManager {
     private func env(_ s: Session) -> [String: String] { ["WHEELHOUSE_SESSION_ID": s.id, "WHEELHOUSE_SOCKET": socketPath] }
 
     private func launch(_ s: Session, _ spec: (AgentAdapter) -> LaunchSpec?) {
-        guard let a = adapter(s.agent), let spec = spec(a) else { return }
+        guard let a = adapter(s.agent), var spec = spec(a) else { return }
+        if let name = spec.argv.first, !name.hasPrefix("/"), let p = agentPaths[s.agent] ?? quickLookup(name) { spec.argv[0] = p }   // ponytail: before detection ends only the common dirs are searched
         let id = s.id
         backend.start(id: id, launch: TerminalLaunch(command: spec.commandLine, cwd: spec.cwd, env: spec.env)) { [weak self] code in
             MainActor.assumeIsolated { self?.exited(id, code: code) }
