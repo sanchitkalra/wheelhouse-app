@@ -38,6 +38,7 @@ struct WheelhouseApp: App {
                                       onHook: { id in Task { @MainActor in m.manager?.noteHook(sessionId: id) } },
                                       onApproval: { e in DispatchQueue.main.async { MainActor.assumeIsolated { m.approvals.apply(e) } } })   // FIFO: reset/snapshot/resolved keep their order
         m.approvals.sender = supervisor
+        m.updater = SparkleUpdater(model: m)
         m.commandBarPresenter = CommandBarPanelController(shell: m)   // pre-builds the ⌘K panel shortly after launch
         supervisor.start()
         #if DEBUG

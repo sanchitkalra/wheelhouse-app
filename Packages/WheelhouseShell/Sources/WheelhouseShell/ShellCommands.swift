@@ -35,6 +35,11 @@ public struct ShellCommands: Commands {
         CommandGroup(replacing: .newItem) {
             item(.newProject); item(.newSession); item(.newThrowaway)
         }
+        CommandGroup(after: .appSettings) {
+            Button("Check for Updates…") { model.updater?.checkForUpdates() }.disabled(model.updater == nil)
+            Toggle("Check for Updates Automatically", isOn: Binding(get: { model.updater?.automaticChecks ?? false }, set: { model.updater?.automaticChecks = $0 }))
+                .disabled(model.updater == nil)
+        }
         CommandGroup(after: .help) {
             Button("Set up hooks…") { model.hooksSheetOpen = true }.disabled(!plainEnabled)
         }

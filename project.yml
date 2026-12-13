@@ -2,6 +2,7 @@ name: Wheelhouse
 options: { deploymentTarget: { macOS: "14.0" }, createIntermediateGroups: true }
 settings: { base: { MARKETING_VERSION: "0.1.0", CURRENT_PROJECT_VERSION: "1", SWIFT_VERSION: "6.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: NO } }
 packages:
+  Sparkle:            { url: "https://github.com/sparkle-project/Sparkle", exactVersion: 2.10.1 }
   WheelhouseCore:     { path: Packages/WheelhouseCore }
   WheelhouseIPC:      { path: Packages/WheelhouseIPC }
   WheelhouseAgents:   { path: Packages/WheelhouseAgents }
@@ -14,6 +15,15 @@ targets:
     type: application
     platform: macOS
     sources: [Apps/Wheelhouse]
+    info:
+      path: Apps/Wheelhouse/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SUFeedURL: https://github.com/sanchitkalra/wheelhouse-app/releases/latest/download/appcast.xml
+        SUPublicEDKey: vjD9OCGbHVQLhTl2GfUjH39J5TVdJ/6Kic9SSQ7GIWU=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: dev.wheelhouse.Wheelhouse, ENABLE_USER_SCRIPT_SANDBOXING: NO, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
     postBuildScripts:
       - name: Embed helpers
@@ -38,6 +48,7 @@ targets:
       - { package: WheelhouseUI }
       - { package: WheelhouseReader }
       - { package: WheelhouseShell }
+      - { package: Sparkle }
   wheelhoused:
     type: tool
     platform: macOS

@@ -100,3 +100,6 @@ See docs/spike-report.md. Recommendation: proceed. Needs a human visual pass on 
 
 ## M-R Releases + updates (started 2026-12-13, owner go-ahead; contract docs/contracts/release.md)
 - Step 1 done: MARKETING_VERSION 0.1.0, `make release` (Tools/release.sh, draft GH release, no tag/push), docs/release.md. The script itself has NOT been run (it would create a draft on GitHub).
+- Steps 2-4 done (2026-12-13): Sparkle 2.10.1 (app target only; shell sees `UpdateChecking`), App-menu items, title-bar "Update available" badge, warn-with-override alert (Later default), `make release` now deep-signs, signs the appcast and attaches it. EdDSA key generated in the owner's login keychain (public key in project.yml): owner must back it up (docs/release.md). Real upgrade 0.1.0 -> 0.1.1 verified with a local feed (download, EdDSA check, install, relaunch, daemon from new bundle, strict signature OK).
+- NOT verified: the warn alert with real running agents; `make release` end to end (it creates a draft on GitHub); the first real release `v0.1.0`; /Applications is still the pre-updater build (install the new one by hand once). The "Check for Updates…" item does not grey out while Sparkle is mid-session (clicking again is harmless).
+

@@ -15,6 +15,7 @@ struct TitleBarView: View {
             searchButton
             HStack(spacing: 2) {
                 Spacer(minLength: 0)
+                if model.updateAvailable { updateBadge }
                 ShellIconButton("rectangle.bottomthird.inset.filled", label: "Toggle terminal dock", help: "Toggle terminal dock  ⌘J", active: model.layout.dockOpen) { model.toggleDock() }
                 ShellIconButton("rectangle.split.2x1", label: "Split center pane", help: "Split center pane  ⌘\\") { model.splitCenter() }
                 ShellIconButton("sidebar.right", label: "Toggle reader", help: "Toggle reader  ⌥⌘B", active: model.readerVisible) { model.toggleReader() }
@@ -23,6 +24,15 @@ struct TitleBarView: View {
         .frame(height: Metrics.titleBar).background(t.chrome.color)
         .background(WindowDragArea())   // only the title bar drags the window
         .overlay(alignment: .bottom) { Rectangle().fill(t.border.color).frame(height: Metrics.hairline) }
+    }
+    /// Text + icon, never colour alone; accent stays reserved for needs-you.
+    private var updateBadge: some View {
+        Button { model.updater?.checkForUpdates() } label: {
+            HStack(spacing: 5) { Image(systemName: "arrow.down.circle").font(Fonts.icon(11)); Text(UpdateWarning.badgeLabel) }
+                .font(Fonts.ui).foregroundStyle(t.secondary.color).padding(.horizontal, 8).frame(height: 22)
+                .overlay(RoundedRectangle(cornerRadius: Metrics.radiusButton).stroke(t.borderStrong.color, lineWidth: Metrics.hairline))
+        }
+        .buttonStyle(.plain).help("A new version of Wheelhouse is ready to install").accessibilityLabel(UpdateWarning.badgeLabel)
     }
     private var breadcrumb: some View {
         HStack(spacing: 6) {

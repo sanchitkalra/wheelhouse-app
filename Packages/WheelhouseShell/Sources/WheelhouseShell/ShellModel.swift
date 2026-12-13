@@ -81,6 +81,9 @@ public final class ShellModel {
     public internal(set) var lastCommand: String?        // no-op stubs record themselves (tests / M5)
     public let sessions: [StaticSession]
     public var center: CenterLayout   // centre tabs / split panes (SplitLayout.swift); selectedTab follows center.selected
+    public var updater: (any UpdateChecking)?          // nil in snapshots/previews and Debug builds
+    public var updateAvailable = false                 // set by the app's updater: title-bar badge
+    public var runningAgentCount: Int { manager?.running.count ?? 0 }
     public internal(set) var manager: SessionManager?   // nil in snapshots/previews (static sessions only)
     public var hooksSheetOpen = false
     public var agentPickerOpen = false { didSet { if !agentPickerOpen { agentPickerPrompt = nil; agentPickerPromptProjectID = nil; agentPickerThrowawayRepoID = nil } } }   // ⌘T / `+`: choose the agent (and bypass) for a new session

@@ -1,6 +1,6 @@
 PKGS := WheelhouseCore WheelhouseIPC WheelhouseAgents WheelhouseTerminal WheelhouseUI WheelhouseReader WheelhouseShell
 XB := xcodebuild -project Wheelhouse.xcodeproj -scheme Wheelhouse -destination 'platform=macOS' -derivedDataPath .build/xcode
-.PHONY: release bootstrap build test test-ui snapshots lint ghosttykit test-real soak
+.PHONY: sparkle-tools release bootstrap build test test-ui snapshots lint ghosttykit test-real soak
 bootstrap:
 	@command -v xcodegen >/dev/null || { echo "brew install xcodegen"; exit 1; }
 	@command -v zig >/dev/null || echo "note: zig missing (needed from M1: brew install zig)"
@@ -28,3 +28,8 @@ snapshots:
 # Draft GitHub Release from this Mac (docs/release.md). Creates no tag and pushes nothing.
 release:
 	./Tools/release.sh
+# Sparkle's signing tools (generate_appcast, generate_keys), pinned to the version in project.yml, into .build/sparkle-tools
+SPARKLE_VERSION := 2.10.1
+sparkle-tools:
+	rm -rf .build/sparkle-tools && mkdir -p .build/sparkle-tools
+	cd .build/sparkle-tools && GH_TOKEN=$$(gh auth token --user sanchitkalra) gh release download $(SPARKLE_VERSION) --repo sparkle-project/Sparkle --pattern 'Sparkle-$(SPARKLE_VERSION).tar.xz' && tar -xf Sparkle-$(SPARKLE_VERSION).tar.xz
