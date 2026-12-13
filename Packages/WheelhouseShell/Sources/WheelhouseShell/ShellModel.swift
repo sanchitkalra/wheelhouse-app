@@ -128,6 +128,7 @@ public final class ShellModel {
     @ObservationIgnored var git: (any GitWorktree)?
     @ObservationIgnored var pullRequestSource: (any PullRequestSource)?
     @ObservationIgnored var inspectionTask: Task<Void, Never>?
+    @ObservationIgnored var checkoutTask: Task<Void, Never>?
     // MARK: M5 approvals (ShellModel+Approvals.swift)
     public let approvals = ApprovalCenter()
     public var rulesSheetOpen = false

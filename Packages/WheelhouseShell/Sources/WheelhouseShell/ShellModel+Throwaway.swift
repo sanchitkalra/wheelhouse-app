@@ -38,8 +38,10 @@ extension ShellModel {
     /// Branch and dirty flag for the chip (never blocks anything).
     public func loadThrowawayCheckout(repoID: String) {
         guard let svc = projectService, let path = snapshot.groups.first(where: { $0.id == repoID })?.repo.path else { return }
-        Task { @MainActor in
+        checkoutTask?.cancel()   // a newer selection supersedes the previous read
+        checkoutTask = Task { @MainActor in
             let status = await svc.mainCheckoutStatus(repoId: repoID)
+            if Task.isCancelled { return }
             throwawayCheckout = ThrowawayCheckout(repoID: repoID, path: path, status: status)
         }
     }

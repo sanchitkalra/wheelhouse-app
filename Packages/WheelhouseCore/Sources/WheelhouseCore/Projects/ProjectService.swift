@@ -28,7 +28,8 @@ public final class ProjectService: Sendable {
         guard (1...80).contains(name.count) else { throw StoreError.emptyName }
         // T11: never target the main checkout.
         // (No git call here: the git layer also refuses the canonical main root, covering a repoPath that is a linked worktree.)
-        if ProcessGitWorktree.realpath(r.worktreePath) == ProcessGitWorktree.realpath(r.repoPath) { throw ProjectError.reserved }
+        // case-insensitive: macOS volumes usually are, and a false refusal on a case-sensitive one is the safe side
+        if ProcessGitWorktree.realpath(r.worktreePath).caseInsensitiveCompare(ProcessGitWorktree.realpath(r.repoPath)) == .orderedSame { throw ProjectError.reserved }
         let info = try await git.createWorktree(WorktreeRequest(repoPath: r.repoPath, branch: r.branch, worktreePath: r.worktreePath, baseBranch: r.baseBranch))
         // ponytail: worktree exists from here on; never delete it on a store failure.
         let repoInfo = try? await git.inspectRepo(at: r.repoPath)

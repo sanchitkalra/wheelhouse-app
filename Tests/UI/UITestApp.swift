@@ -20,7 +20,7 @@ import Foundation
     init(seed: String = "approvals", script: String = "idle-hold.jsonl", approvalTimeout: String? = nil, autostart: Bool = true) throws {
         let id = String(UUID().uuidString.prefix(8))
         dir = NSTemporaryDirectory() + "hu-db-\(id)"; markers = dir + "/markers"; log = dir + "/log.jsonl"
-        socketDir = "/private/tmp/hu-\(id)"
+        socketDir = NSTemporaryDirectory() + "hu-\(id)"   // the sandboxed runner cannot create dirs in /private/tmp; unix socket paths must stay under 104 bytes
         try FileManager.default.createDirectory(atPath: markers, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: socketDir, withIntermediateDirectories: true)
         let p = Self.products.path

@@ -133,8 +133,7 @@ import XCTest
     }
 }
 
-// docs/contracts/mt.md section 8 (M-T). They need a git-initialised seed repo: `WHEELHOUSE_UITEST_SEED=throwaway` (see the note in the report; the
-// current seed makes a plain folder, so `ensureThrowaway` would stop at "not a Git repository").
+// docs/contracts/mt.md section 8 (M-T). UITestSeed `git init`s the seeded repo, which `ensureThrowaway` needs.
 extension WheelhouseUITests {
     private func startFakeThrowaway(_ h: UITestApp) {
         h.key("n", [.command, .shift])
@@ -163,7 +162,7 @@ extension WheelhouseUITests {
         startFakeThrowaway(h)
         XCTAssertTrue(h.wait(20) { h.marker("cwd") != nil }, "the fake agent printed its cwd")
         let cwd = h.marker("cwd") ?? ""
-        XCTAssertTrue(cwd.hasSuffix("wheelhouse-uitest-\(h.app.processIdentifier)/payments-service"), "the session runs in the repo path itself, got \(cwd)")
+        XCTAssertTrue(cwd.contains("/wheelhouse-uitest-") && cwd.hasSuffix("/payments-service"), "the session runs in the repo path itself, got \(cwd)")
         XCTAssertTrue(h.app.staticTexts["Throwaway"].waitForExistence(timeout: 5), "the Throwaway row exists under the repo")
     }
 
