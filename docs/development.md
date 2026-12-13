@@ -91,4 +91,4 @@ Bundle identifier changed from `dev.helm.Helm` to `dev.wheelhouse.Wheelhouse`, s
 
 ## Releasing
 
-Not done yet. Signing and notarization are described as steps for the owner to run; agents must not run them (plan §11).
+See [`release.md`](release.md). `make release` builds the Release app and creates a draft GitHub Release; publishing is a manual step.

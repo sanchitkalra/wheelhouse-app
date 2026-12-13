@@ -1,6 +1,6 @@
 name: Wheelhouse
 options: { deploymentTarget: { macOS: "14.0" }, createIntermediateGroups: true }
-settings: { base: { SWIFT_VERSION: "6.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: NO } }
+settings: { base: { MARKETING_VERSION: "0.1.0", CURRENT_PROJECT_VERSION: "1", SWIFT_VERSION: "6.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: NO } }
 packages:
   WheelhouseCore:     { path: Packages/WheelhouseCore }
   WheelhouseIPC:      { path: Packages/WheelhouseIPC }

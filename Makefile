@@ -1,6 +1,6 @@
 PKGS := WheelhouseCore WheelhouseIPC WheelhouseAgents WheelhouseTerminal WheelhouseUI WheelhouseReader WheelhouseShell
 XB := xcodebuild -project Wheelhouse.xcodeproj -scheme Wheelhouse -destination 'platform=macOS' -derivedDataPath .build/xcode
-.PHONY: bootstrap build test test-ui snapshots lint ghosttykit test-real soak
+.PHONY: release bootstrap build test test-ui snapshots lint ghosttykit test-real soak
 bootstrap:
 	@command -v xcodegen >/dev/null || { echo "brew install xcodegen"; exit 1; }
 	@command -v zig >/dev/null || echo "note: zig missing (needed from M1: brew install zig)"
@@ -25,3 +25,6 @@ snapshots:
 	cd Packages/WheelhouseUI && WHEELHOUSE_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
 	cd Packages/WheelhouseShell && WHEELHOUSE_SNAPSHOT_DIR=$(CURDIR)/artifacts/snapshots swift test
 	@ls artifacts/snapshots
+# Draft GitHub Release from this Mac (docs/release.md). Creates no tag and pushes nothing.
+release:
+	./Tools/release.sh
